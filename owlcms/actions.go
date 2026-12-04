@@ -10,15 +10,30 @@ import (
 	"controlpanel/shared"
 )
 
+// mediaLocalDirs are always present under local/ so that OWLCMS finds a local/
+// directory at startup and picks up flags and pictures added while it runs.
+var mediaLocalDirs = []string{"flags", "pictures"}
+
 func isSkippableLocalZipEntry(entryName string) bool {
 	clean := strings.TrimPrefix(filepath.ToSlash(entryName), "./")
 	if clean != "local" && clean != "local/" && !strings.HasPrefix(clean, "local/") {
 		return false
 	}
-	return clean != "local/flags" &&
-		!strings.HasPrefix(clean, "local/flags/") &&
-		clean != "local/pictures" &&
-		!strings.HasPrefix(clean, "local/pictures/")
+	for _, dir := range mediaLocalDirs {
+		if clean == "local/"+dir || strings.HasPrefix(clean, "local/"+dir+"/") {
+			return false
+		}
+	}
+	return true
+}
+
+func ensureMediaLocalDirs(localDir string) error {
+	for _, dir := range mediaLocalDirs {
+		if err := shared.EnsureDir0755(filepath.Join(localDir, dir)); err != nil {
+			return fmt.Errorf("creating %s: %w", filepath.Join(localDir, dir), err)
+		}
+	}
+	return nil
 }
 
 func extractOfficialReleaseZip(zipPath, destDir string) error {

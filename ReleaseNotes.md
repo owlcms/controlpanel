@@ -10,7 +10,9 @@ The control panel is installed once. It will automatically download the correct 
 ## Release Log
 
 ### 3.11.1
-- By default, local/flags and local/pictures are installed (empty) and propagated on updates
+- OWLCMS installs now contain `local/flags` and `local/pictures` so newly added flags and pictures are detected without restarting OWLCMS.
+- OWLCMS update/import preserves custom flags and pictures while pruning unchanged distribution files from `local/`.
+- The `flags` and `pictures` directories remain after migration even when they are empty.
 
 ### 3.11.0
 

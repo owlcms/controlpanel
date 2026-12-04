@@ -153,9 +153,10 @@ func TestRestoreLocalPrunesStandardFilesMatchingNewJar(t *testing.T) {
 		t.Fatalf("restoreLocalFilesFromPreviousVersion failed: %v", err)
 	}
 
-	if _, err := os.Stat(filepath.Join(newDir, "local")); !os.IsNotExist(err) {
-		t.Fatalf("expected empty newDir/local to be removed after pruning, stat err=%v", err)
+	if got := readTree(t, filepath.Join(newDir, "local")); len(got) != 0 {
+		t.Fatalf("expected no files left in newDir/local after pruning, got %#v", got)
 	}
+	assertMediaLocalDirs(t, newDir)
 }
 
 func TestRestoreLocalMissingOldLocalClearsNewLocal(t *testing.T) {
@@ -177,8 +178,19 @@ func TestRestoreLocalMissingOldLocalClearsNewLocal(t *testing.T) {
 		t.Fatalf("restoreLocalFilesFromPreviousVersion failed: %v", err)
 	}
 
-	if _, err := os.Stat(filepath.Join(newDir, "local")); !os.IsNotExist(err) {
-		t.Fatalf("expected newDir/local not to exist when oldDir/local is absent, stat err=%v", err)
+	if got := readTree(t, filepath.Join(newDir, "local")); len(got) != 0 {
+		t.Fatalf("expected stale newDir/local files to be cleared when oldDir/local is absent, got %#v", got)
+	}
+	assertMediaLocalDirs(t, newDir)
+}
+
+func assertMediaLocalDirs(t *testing.T, versionDir string) {
+	t.Helper()
+	for _, dir := range []string{"flags", "pictures"} {
+		path := filepath.Join(versionDir, "local", dir)
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			t.Fatalf("expected directory %s after import, stat err=%v", path, err)
+		}
 	}
 }
 

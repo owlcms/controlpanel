@@ -937,7 +937,7 @@ func writeMigrationReport(dir, prefix, fromVersion, toVersion, content string) (
 	return reportPath, nil
 }
 
-func migrateLocalFiles(newDir, oldDir string, dryRun bool) (string, error) {
+func migrateLocalFiles(newDir, oldDir string, dryRun bool) (_ string, err error) {
 	newLocal := filepath.Join(newDir, "local")
 	oldLocal := filepath.Join(oldDir, "local")
 	oldJar := filepath.Join(oldDir, "owlcms.jar")
@@ -969,6 +969,12 @@ func migrateLocalFiles(newDir, oldDir string, dryRun bool) (string, error) {
 		} else if !os.IsNotExist(err) {
 			return reportBuf.String(), fmt.Errorf("failed to inspect target local directory: %w", err)
 		}
+		// The removal above also drops the flags/ and pictures/ directories extracted at install.
+		defer func() {
+			if err == nil {
+				err = ensureMediaLocalDirs(newLocal)
+			}
+		}()
 	}
 
 	// If the previous version has no local/ directory, there is nothing to migrate.
