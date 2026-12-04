@@ -445,16 +445,16 @@ func TestExtractDistributionLocalFilesSkipsExistingAndNonCustomizable(t *testing
 	versionDir := filepath.Join(root, "69.0.0-rc10")
 
 	writeTestJar(t, filepath.Join(versionDir, "owlcms.jar"), map[string]string{
-		"css/plates.css":               "default-plates",
-		"css/results.css":              "default-results",
-		"templates/timing/T.xlsx":      "timing-tpl",
-		"agegroups/IWF.xlsx":           "iwf-ag",
-		"flags/README.txt":             "flags-readme",
+		"css/plates.css":                 "default-plates",
+		"css/results.css":                "default-results",
+		"templates/timing/T.xlsx":        "timing-tpl",
+		"agegroups/IWF.xlsx":             "iwf-ag",
+		"flags/README.txt":               "flags-readme",
 		"mappings/country-code-map.json": "{}",
-		"ageFactors/ageFactors.xlsx":   "af",
-		"logback.xml":                  "default-logback",
-		"app/owlcms/Main.class":        "bytecode",
-		"META-INF/MANIFEST.MF":         "manifest",
+		"ageFactors/ageFactors.xlsx":     "af",
+		"logback.xml":                    "default-logback",
+		"app/owlcms/Main.class":          "bytecode",
+		"META-INF/MANIFEST.MF":           "manifest",
 	})
 	writeTestLocalFiles(t, filepath.Join(versionDir, "local"), map[string]string{
 		"css/plates.css": "user-custom-plates",
@@ -495,16 +495,19 @@ func TestExtractDistributionLocalFilesSkipsExistingAndNonCustomizable(t *testing
 	}
 }
 
-func TestExtractOfficialReleaseZipSkipsLocalWhenDisabled(t *testing.T) {
+func TestExtractOfficialReleaseZipExtractsOnlyMediaLocalDirectories(t *testing.T) {
 	root := t.TempDir()
 	zipPath := filepath.Join(root, "owlcms_69.0.0.zip")
 	destDir := filepath.Join(root, "69.0.0")
 
 	writeTestJar(t, zipPath, map[string]string{
-		"owlcms.jar":              "jar-bytes",
-		"local/css/plates.css":    "default-plates",
-		"local/templates/a/1.txt": "tpl",
-		"local/logback.xml":       "logback",
+		"owlcms.jar":                 "jar-bytes",
+		"local/css/plates.css":       "default-plates",
+		"local/templates/a/1.txt":    "tpl",
+		"local/logback.xml":          "logback",
+		"local/flags/README.txt":     "flag-readme",
+		"local/flags/CAN.svg":        "flag-svg",
+		"local/pictures/athlete.jpg": "picture",
 	})
 
 	if err := extractOfficialReleaseZip(zipPath, destDir); err != nil {
@@ -513,15 +516,12 @@ func TestExtractOfficialReleaseZipSkipsLocalWhenDisabled(t *testing.T) {
 
 	got := readTree(t, destDir)
 	want := map[string]string{
-		"owlcms.jar": "jar-bytes",
-	}
-	if extractLocalOnInitialInstall {
-		want["local/css/plates.css"] = "default-plates"
-		want["local/templates/a/1.txt"] = "tpl"
-		want["local/logback.xml"] = "logback"
+		"owlcms.jar":                 "jar-bytes",
+		"local/flags/README.txt":     "flag-readme",
+		"local/flags/CAN.svg":        "flag-svg",
+		"local/pictures/athlete.jpg": "picture",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("official release extraction mismatch:\ngot:  %#v\nwant: %#v", got, want)
 	}
 }
-

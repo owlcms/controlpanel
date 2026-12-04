@@ -10,20 +10,19 @@ import (
 	"controlpanel/shared"
 )
 
-// extractLocalOnInitialInstall controls whether official release installs unwrap
-// the bundled local/ directory from the downloaded release ZIP.
-const extractLocalOnInitialInstall = false
-
-func isLocalZipEntry(entryName string) bool {
+func isSkippableLocalZipEntry(entryName string) bool {
 	clean := strings.TrimPrefix(filepath.ToSlash(entryName), "./")
-	return clean == "local" || clean == "local/" || strings.HasPrefix(clean, "local/")
+	if clean != "local" && clean != "local/" && !strings.HasPrefix(clean, "local/") {
+		return false
+	}
+	return clean != "local/flags" &&
+		!strings.HasPrefix(clean, "local/flags/") &&
+		clean != "local/pictures" &&
+		!strings.HasPrefix(clean, "local/pictures/")
 }
 
 func extractOfficialReleaseZip(zipPath, destDir string) error {
-	if extractLocalOnInitialInstall {
-		return shared.ExtractZip(zipPath, destDir)
-	}
-	return shared.ExtractZipFiltered(zipPath, destDir, true, isLocalZipEntry)
+	return shared.ExtractZipFiltered(zipPath, destDir, true, isSkippableLocalZipEntry)
 }
 
 // ActionResult describes the installed version affected by a non-UI action.
@@ -286,6 +285,7 @@ func DryRunExtractLocalFromDistribution(version string) (string, error) {
 		report,
 	)
 }
+
 // DuplicateInstalledVersion copies an installed OWLCMS version to an exact new directory name.
 func DuplicateInstalledVersion(fromVersion, newVersion string) (ActionResult, error) {
 	created, err := shared.DuplicateVersionDirectory(installDir, fromVersion, newVersion)

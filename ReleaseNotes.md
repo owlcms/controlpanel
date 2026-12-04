@@ -9,6 +9,9 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 3.11.1
+- By default, local/flags and local/pictures are installed (empty) and propagated on updates
+
 ### 3.11.0
 
 - Installing owlcms no longer extracts the local files; the update and import process from a prior version copy the
