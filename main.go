@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -190,21 +191,61 @@ func main() {
 	log.Printf("Starting OWLCMS Control Panel %s", shared.GetLauncherVersion())
 
 	if replFound {
-		input := io.Reader(os.Stdin)
-		if replInvocation.interactive {
-			bufferedInput := bufio.NewReader(os.Stdin)
-			checkJavaAtHeadlessStartup(bufferedInput, true, os.Stdout, os.Stderr)
-			input = bufferedInput
-		} else {
-			checkJavaAtHeadlessStartup(nil, false, os.Stdout, os.Stderr)
-		}
-		if err := runREPL(replInvocation, replSession{}, input, os.Stdout, os.Stderr); err != nil {
+		if err := runCommandLine(replInvocation); err != nil {
 			log.Printf("ERROR: %v", err)
 			fmt.Fprintf(os.Stderr, "%v\n", err)
 			os.Exit(1)
 		}
 		return
 	}
+
+	if !displayAvailable() {
+		log.Printf("No display available (DISPLAY and WAYLAND_DISPLAY are not set)")
+		fallBackToCommandLine("no display is available")
+		return
+	}
+
+	if err := runGUI(); err != nil {
+		log.Printf("ERROR: %v", err)
+		fallBackToCommandLine(err.Error())
+	}
+}
+
+// runCommandLine runs the REPL, interactively or from a batch file.
+func runCommandLine(invocation replInvocation) error {
+	input := io.Reader(os.Stdin)
+	if invocation.interactive {
+		bufferedInput := bufio.NewReader(os.Stdin)
+		checkJavaAtHeadlessStartup(bufferedInput, true, os.Stdout, os.Stderr)
+		input = bufferedInput
+	} else {
+		checkJavaAtHeadlessStartup(nil, false, os.Stdout, os.Stderr)
+	}
+	return runREPL(invocation, replSession{}, input, os.Stdout, os.Stderr)
+}
+
+// fallBackToCommandLine enters the interactive REPL when the graphical
+// interface cannot be used, typically on a Linux server without a desktop.
+func fallBackToCommandLine(reason string) {
+	fmt.Fprintf(os.Stderr, "The graphical interface is not available (%s).\n", reason)
+	fmt.Fprintln(os.Stderr, "Starting the command-line interface; type help for the commands.")
+	if err := runCommandLine(replInvocation{interactive: true}); err != nil {
+		log.Printf("ERROR: %v", err)
+		fmt.Fprintf(os.Stderr, "%v\n", err)
+		os.Exit(1)
+	}
+}
+
+// runGUI runs the Fyne application until it quits. Fyne panics when the
+// display cannot be opened (GLFW fails to initialize and window creation then
+// panics), so a panic is returned as an error to let the caller recover.
+func runGUI() (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("Graphical interface panic: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("the window could not be created: %v", r)
+		}
+	}()
 
 	configureProcessDPIAwareness()
 
@@ -220,9 +261,10 @@ func main() {
 			startControlPanelUI(w, a, initialWindowSize)
 		})
 	}) {
-		return
+		return nil
 	}
 	a.Run()
+	return nil
 }
 
 func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size) {

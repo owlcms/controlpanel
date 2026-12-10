@@ -40,6 +40,8 @@ controlpanel --repl
 controlpanel --instance records --repl
 ```
 
+On Linux, the REPL also starts by itself when there is no display (neither `DISPLAY` nor `WAYLAND_DISPLAY` is set) or when the graphical window cannot be created, so a server can be managed over SSH with plain `controlpanel`.
+
 The instance cannot change during a session. Use `context` to show the selected directories and `help` to show the available OWLCMS and Tracker commands.
 
 ```text

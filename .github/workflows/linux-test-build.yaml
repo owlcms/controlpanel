@@ -1,0 +1,38 @@
+name: Linux test build
+
+# Builds a bare linux/amd64 binary for testing, without packaging or publishing a release.
+# Run it by pushing to the linux-test branch, or with workflow_dispatch.
+on:
+  push:
+    branches:
+      - linux-test
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version: '1.25.5'
+
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential pkg-config libgl1-mesa-dev libegl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+
+    - name: Test
+      run: go test .
+
+    - name: Build
+      run: go build -o controlpanel-linux-amd64 .
+
+    - name: Upload binary
+      uses: actions/upload-artifact@v6
+      with:
+        name: controlpanel-linux-amd64
+        path: controlpanel-linux-amd64

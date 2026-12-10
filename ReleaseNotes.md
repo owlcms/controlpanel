@@ -10,6 +10,7 @@ The control panel is installed once. It will automatically download the correct 
 ## Release Log
 
 ### 3.11.1
+- On Linux without a display (no `DISPLAY` or `WAYLAND_DISPLAY`), or when the window cannot be created, the control panel no longer crashes with a GLFW panic. It starts the interactive command-line (`--repl`) mode instead.
 - OWLCMS installs now contain `local/flags` and `local/pictures` so newly added flags and pictures are detected without restarting OWLCMS.
 - OWLCMS update/import preserves custom flags and pictures while pruning unchanged distribution files from `local/`.
 - The `flags` and `pictures` directories remain after migration even when they are empty.
