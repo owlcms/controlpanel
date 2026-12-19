@@ -1,0 +1,43 @@
+// Workspace for controlpanel, a Go application. It is the same on macOS, Linux and Windows:
+// the .windows settings below only apply on Windows, where the terminal is Git Bash so the
+// .sh scripts of this repository run as they do elsewhere.
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"window.title": "${dirty}${folderName}${separator}${activeRepositoryBranchName}${separator}${profileName}",
+		"terminal.integrated.profiles.windows": {
+			"Git Bash": {
+				"path": "C:\\Program Files\\Git\\bin\\bash.exe",
+				"args": [
+					"--login",
+					"-i"
+				]
+			}
+		},
+		"terminal.integrated.defaultProfile.windows": "Git Bash",
+		"terminal.integrated.automationProfile.windows": {
+			"path": "C:\\Program Files\\Git\\bin\\bash.exe",
+			"args": [
+				"--login",
+				"-i"
+			]
+		},
+		// Explorer auto-reveal when switching tabs
+		"explorer.autoReveal": true,
+		// Disable sticky scroll
+		"editor.stickyScroll.enabled": false,
+		"debug.toolBarLocation": "commandCenter",
+		"chat.tools.terminal.autoApprove": {
+			"diff": true
+		}
+	},
+	"extensions": {
+		"recommendations": [
+			"golang.go"
+		]
+	}
+}
