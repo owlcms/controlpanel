@@ -9,6 +9,14 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 3.12.0
+
+- **Video must be updated to 3.2.0 or later when installing this version.** With earlier Video versions, cameras that use a GPU encoder do not start with the FFmpeg installed by this version.
+  - Reinstalling an older control panel does not bring back the previous FFmpeg. To use GPU encoding with an earlier Video version, an older FFmpeg such as 7.1 must be installed manually.
+- On Windows and Linux, the control panel now installs FFmpeg 9.1 instead of the daily development build, and requires 9.1 as a minimum. An older copy, or a development build, is replaced the next time Video is launched.
+  - The new copy is checked before it replaces the existing one. If it cannot be downloaded, for example because there is no network, the existing copy stays in use.
+  - On macOS, FFmpeg is still installed separately (for example with Homebrew).
+
 ### 3.11.1
 - On Linux without a display (no `DISPLAY` or `WAYLAND_DISPLAY`), or when the window cannot be created, the control panel no longer crashes with a GLFW panic. It starts the interactive command-line (`--repl`) mode instead.
 - OWLCMS installs now contain `local/flags` and `local/pictures` so newly added flags and pictures are detected without restarting OWLCMS.

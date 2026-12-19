@@ -1,12 +1,17 @@
 package shared
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
@@ -18,14 +23,22 @@ var ErrFFmpegNotFound = errors.New("ffmpeg not found")
 
 const ffmpegDownloadPage = "https://ffmpeg.org/download.html"
 
+// Oldest FFmpeg release accepted for the copy that the control panel downloads.
+// Keep this in step with ffmpegReleaseBranch.
 const (
-	// Windows FFmpeg from BtbN (shared build, same repo as Linux)
-	ffmpegWindowsBuild = "ffmpeg-master-latest-win64-gpl-shared"
-	ffmpegWindowsURL   = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/" + ffmpegWindowsBuild + ".zip"
+	ffmpegMinMajor = 9
+	ffmpegMinMinor = 1
+)
 
-	// Linux FFmpeg from BtbN (shared builds with libraries)
-	ffmpegLinuxAmd64URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl-shared.tar.xz"
-	ffmpegLinuxArm64URL = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linuxarm64-gpl-shared.tar.xz"
+const (
+	// Numbered release from BtbN (shared builds with libraries). The "master"
+	// builds are not used: they change daily and can drop options we rely on.
+	ffmpegReleaseBranch = "9.1"
+	ffmpegDownloadBase  = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n" + ffmpegReleaseBranch + "-latest-"
+
+	ffmpegWindowsURL    = ffmpegDownloadBase + "win64-gpl-shared-" + ffmpegReleaseBranch + ".zip"
+	ffmpegLinuxAmd64URL = ffmpegDownloadBase + "linux64-gpl-shared-" + ffmpegReleaseBranch + ".tar.xz"
+	ffmpegLinuxArm64URL = ffmpegDownloadBase + "linuxarm64-gpl-shared-" + ffmpegReleaseBranch + ".tar.xz"
 )
 
 // GetSharedFFmpegDir returns the shared FFmpeg installation directory
@@ -37,7 +50,10 @@ func GetSharedFFmpegDir() string {
 // FindLocalFFmpeg searches for an FFmpeg executable in the shared control panel
 // directory.  Returns the full path or empty string if not found.
 func FindLocalFFmpeg() string {
-	ffmpegDir := GetSharedFFmpegDir()
+	return findFFmpegIn(GetSharedFFmpegDir())
+}
+
+func findFFmpegIn(ffmpegDir string) string {
 	if _, err := os.Stat(ffmpegDir); err != nil {
 		return ""
 	}
@@ -186,8 +202,80 @@ func getFFmpegDownloadURL() (string, error) {
 	}
 }
 
-// DownloadAndInstallFFmpeg downloads and installs FFmpeg to the shared
-// directory.  Returns the path to the installed ffmpeg executable.
+var ffmpegReleasePattern = regexp.MustCompile(`^ffmpeg version n?(\d+)\.(\d+)`)
+
+// checkFFmpegVersionOutput verifies that the output of "ffmpeg -version" names a
+// release that is recent enough. Development builds ("N-130314-g...") carry no
+// release number, so they cannot be compared and are refused.
+func checkFFmpegVersionOutput(output string) error {
+	firstLine, _, _ := strings.Cut(output, "\n")
+	firstLine = strings.TrimSpace(firstLine)
+	match := ffmpegReleasePattern.FindStringSubmatch(firstLine)
+	if match == nil {
+		return fmt.Errorf("not a numbered FFmpeg release: %q", firstLine)
+	}
+	major, majorErr := strconv.Atoi(match[1])
+	minor, minorErr := strconv.Atoi(match[2])
+	if err := errors.Join(majorErr, minorErr); err != nil {
+		return fmt.Errorf("reading FFmpeg version %q: %w", firstLine, err)
+	}
+	if major < ffmpegMinMajor || (major == ffmpegMinMajor && minor < ffmpegMinMinor) {
+		return fmt.Errorf("FFmpeg %d.%d is older than the required %d.%d", major, minor, ffmpegMinMajor, ffmpegMinMinor)
+	}
+	return nil
+}
+
+// checkDownloadedFFmpeg runs a downloaded ffmpeg and verifies its version.
+func checkDownloadedFFmpeg(ffmpegPath string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, ffmpegPath, "-version")
+	ConfigureNoConsoleWindow(cmd)
+	if GetGoos() == "linux" {
+		libDir := filepath.Join(filepath.Dir(filepath.Dir(ffmpegPath)), "lib")
+		if existing := os.Getenv("LD_LIBRARY_PATH"); existing != "" {
+			libDir += ":" + existing
+		}
+		cmd.Env = UpsertEnv(os.Environ(), "LD_LIBRARY_PATH", libDir)
+	}
+	output, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("running %s -version: %w", ffmpegPath, err)
+	}
+	return checkFFmpegVersionOutput(string(output))
+}
+
+// replaceDirectory puts newDir in the place of targetDir. If that fails, for
+// example because a program in targetDir is running, targetDir is left as it was.
+func replaceDirectory(newDir, targetDir string) error {
+	backupDir := targetDir + ".old"
+	if err := os.RemoveAll(backupDir); err != nil {
+		return fmt.Errorf("removing %s: %w", backupDir, err)
+	}
+	hadTarget := true
+	if err := os.Rename(targetDir, backupDir); errors.Is(err, os.ErrNotExist) {
+		hadTarget = false
+	} else if err != nil {
+		return fmt.Errorf("moving %s aside: %w", targetDir, err)
+	}
+	if err := os.Rename(newDir, targetDir); err != nil {
+		if hadTarget {
+			if restoreErr := os.Rename(backupDir, targetDir); restoreErr != nil {
+				return fmt.Errorf("installing %s: %w (and restoring the previous copy failed: %v)", targetDir, err, restoreErr)
+			}
+		}
+		return fmt.Errorf("installing %s: %w", targetDir, err)
+	}
+	if err := os.RemoveAll(backupDir); err != nil {
+		log.Printf("warning: could not remove %s: %v", backupDir, err)
+	}
+	return nil
+}
+
+// DownloadAndInstallFFmpeg downloads FFmpeg, checks its version, and installs it
+// in the shared directory. A copy that is already there is replaced only once the
+// new one is known to work. Returns the path to the installed ffmpeg executable.
 func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), cancel <-chan bool) (string, error) {
 	downloadURL, err := getFFmpegDownloadURL()
 	if err != nil {
@@ -195,42 +283,49 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 	}
 
 	ffmpegDir := GetSharedFFmpegDir()
-	if err := EnsureDir0755(ffmpegDir); err != nil {
-		return "", fmt.Errorf("creating ffmpeg directory: %w", err)
+	if err := EnsureDir0755(filepath.Dir(ffmpegDir)); err != nil {
+		return "", fmt.Errorf("creating runtime directory: %w", err)
+	}
+	// Same parent as the final directory, so that it can be renamed into place.
+	stagingDir, err := os.MkdirTemp(filepath.Dir(ffmpegDir), "ffmpeg-download-")
+	if err != nil {
+		return "", fmt.Errorf("creating ffmpeg download directory: %w", err)
+	}
+	defer os.RemoveAll(stagingDir)
+	if err := os.Chmod(stagingDir, 0755); err != nil {
+		return "", fmt.Errorf("setting permissions on %s: %w", stagingDir, err)
 	}
 
 	goos := GetGoos()
-	var archivePath string
+	archiveName := "ffmpeg.tar.xz"
+	extract := ExtractTarXz
 	if goos == "windows" {
-		archivePath = filepath.Join(ffmpegDir, "ffmpeg.zip")
-	} else {
-		archivePath = filepath.Join(ffmpegDir, "ffmpeg.tar.xz")
+		archiveName = "ffmpeg.zip"
+		extract = func(src, dest string) error { return ExtractZip(src, dest) }
 	}
+	archivePath := filepath.Join(stagingDir, archiveName)
 
 	log.Printf("Downloading FFmpeg from: %s", downloadURL)
 	if err := DownloadArchive(downloadURL, archivePath, progressCallback, cancel); err != nil {
 		return "", fmt.Errorf("downloading FFmpeg: %w", err)
 	}
 
-	log.Printf("Extracting FFmpeg to: %s", ffmpegDir)
-	if goos == "windows" {
-		if err := ExtractZip(archivePath, ffmpegDir); err != nil {
-			return "", fmt.Errorf("extracting FFmpeg zip: %w", err)
-		}
-	} else {
-		if err := ExtractTarXz(archivePath, ffmpegDir); err != nil {
-			return "", fmt.Errorf("extracting FFmpeg tar.xz: %w", err)
-		}
+	log.Printf("Extracting FFmpeg to: %s", stagingDir)
+	if err := extract(archivePath, stagingDir); err != nil {
+		return "", fmt.Errorf("extracting FFmpeg: %w", err)
+	}
+	if err := os.Remove(archivePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("warning: could not remove %s: %v", archivePath, err)
 	}
 
-	result := FindLocalFFmpeg()
-	if result == "" {
-		return "", fmt.Errorf("FFmpeg executable not found after extraction in %s", ffmpegDir)
+	staged := findFFmpegIn(stagingDir)
+	if staged == "" {
+		return "", fmt.Errorf("FFmpeg executable not found in the archive from %s", downloadURL)
 	}
 
 	// Make executables +x on non-Windows
 	if goos != "windows" {
-		binDir := filepath.Dir(result)
+		binDir := filepath.Dir(staged)
 		for _, name := range []string{"ffmpeg", "ffprobe", "ffplay"} {
 			p := filepath.Join(binDir, name)
 			if _, statErr := os.Stat(p); statErr == nil {
@@ -239,13 +334,26 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 		}
 	}
 
+	if err := checkDownloadedFFmpeg(staged); err != nil {
+		return "", fmt.Errorf("checking downloaded FFmpeg: %w", err)
+	}
+	if err := replaceDirectory(stagingDir, ffmpegDir); err != nil {
+		return "", err
+	}
+
+	result := FindLocalFFmpeg()
+	if result == "" {
+		return "", fmt.Errorf("FFmpeg executable not found after installation in %s", ffmpegDir)
+	}
 	log.Printf("FFmpeg installed successfully at: %s", result)
 	return result, nil
 }
 
 // EnsureFFmpegPrerequisite checks for FFmpeg in the shared directory,
-// downloads it if missing, and falls back to the system PATH only when
-// the download is not possible (e.g. unsupported platform).
+// downloads it if it is missing or older than the required release, and falls
+// back to the system PATH only when the download is not possible (e.g.
+// unsupported platform). If an outdated copy cannot be replaced, for example
+// because there is no network, that copy stays in use.
 //
 // This blocks on a network download and drives a progress dialog, so it must
 // be called from a background goroutine, never from the Fyne main goroutine.
@@ -254,15 +362,27 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 	ffmpegDir := GetSharedFFmpegDir()
 	log.Printf("FFmpeg check: shared directory is %s", ffmpegDir)
 
+	downloadURL, urlErr := getFFmpegDownloadURL()
+
 	// Already installed in the shared directory?
-	if existing := FindLocalFFmpeg(); existing != "" {
-		log.Printf("FFmpeg check: already installed at %s — using it", existing)
-		return existing, nil
+	existing := FindLocalFFmpeg()
+	if existing != "" {
+		if urlErr != nil {
+			// We do not provide FFmpeg on this platform, so we set no minimum either.
+			log.Printf("FFmpeg check: already installed at %s — using it", existing)
+			return existing, nil
+		}
+		versionErr := checkDownloadedFFmpeg(existing)
+		if versionErr == nil {
+			log.Printf("FFmpeg check: already installed at %s — using it", existing)
+			return existing, nil
+		}
+		log.Printf("FFmpeg check: %s needs replacing: %v", existing, versionErr)
+	} else {
+		log.Println("FFmpeg check: not found in shared directory")
 	}
-	log.Println("FFmpeg check: not found in shared directory")
 
 	// Try to download our own copy first.
-	downloadURL, urlErr := getFFmpegDownloadURL()
 	if urlErr != nil {
 		// Platform not supported for bundled FFmpeg — fall back to system PATH.
 		log.Printf("FFmpeg check: cannot determine download URL (%v) — platform not supported for bundled FFmpeg", urlErr)
@@ -307,6 +427,10 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 	})
 
 	if err != nil {
+		if existing != "" && FindLocalFFmpeg() == existing {
+			log.Printf("FFmpeg check: could not replace FFmpeg (%v) — keeping %s", err, existing)
+			return existing, nil
+		}
 		// Download failed — try system PATH as last resort.
 		log.Printf("FFmpeg check: download/install failed (%v) — trying system FFmpeg as last resort", err)
 		if systemFFmpeg := FindSystemFFmpeg(); systemFFmpeg != "" {
