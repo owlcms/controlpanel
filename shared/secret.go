@@ -1,23 +1,14 @@
 package shared
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"controlpanel/secret"
 )
-
-const encryptedValuePrefix = "enc:v1:"
-
-var namedKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
 // ErrSecretReentryRequired means a saved secret cannot be used on this installation and must be typed again.
 var ErrSecretReentryRequired = errors.New("the saved key must be entered again")
@@ -30,11 +21,10 @@ const installationKeyName = "controlpanel.aes"
 // ~/.owlcms/key (3.8.1 to 3.9.x), or the file ~/.owlcms itself (3.8.0). The key is unchanged, so saved secrets stay
 // readable.
 func installationKeyPath() (string, error) {
-	home, err := os.UserHomeDir()
+	folder, err := secret.KeyDir()
 	if err != nil {
-		return "", fmt.Errorf("locating home directory: %w", err)
+		return "", err
 	}
-	folder := filepath.Join(home, ".owlcms")
 	keyPath := filepath.Join(folder, installationKeyName)
 	if err := migrateInstallationKey(folder, keyPath); err != nil {
 		return "", err
@@ -75,19 +65,19 @@ func loadInstallationKey(create bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadKeyFile(keyPath, create)
+	return secret.LoadKey(keyPath, create)
 }
 
 // NamedKeyPath returns ~/.owlcms/<keyName>, for a key file kept apart from the control panel's own installation key.
 func NamedKeyPath(keyName string) (string, error) {
-	if !namedKeyPattern.MatchString(keyName) || keyName == "key" || keyName == installationKeyName {
+	if keyName == "key" || keyName == installationKeyName {
 		return "", fmt.Errorf("invalid key name %q: use letters, digits, '.', '_' or '-', not starting with '.', and not %q or \"key\"", keyName, installationKeyName)
 	}
-	home, err := os.UserHomeDir()
+	path, err := secret.KeyPath(keyName)
 	if err != nil {
-		return "", fmt.Errorf("locating home directory: %w", err)
+		return "", fmt.Errorf("invalid key name %q: use letters, digits, '.', '_' or '-', not starting with '.', and not %q or \"key\"", keyName, installationKeyName)
 	}
-	return filepath.Join(home, ".owlcms", keyName), nil
+	return path, nil
 }
 
 // EncryptSecretWithNamedKey encrypts plain with the key in ~/.owlcms/<keyName>, creating it on first use.
@@ -101,55 +91,11 @@ func EncryptSecretWithNamedKey(keyName, plain string) (string, error) {
 	if plain == "" {
 		return "", nil
 	}
-	key, err := loadKeyFile(keyPath, true)
+	key, err := secret.LoadKey(keyPath, true)
 	if err != nil {
 		return "", err
 	}
-	return sealSecret(key, plain)
-}
-
-func loadKeyFile(keyPath string, create bool) ([]byte, error) {
-	data, err := os.ReadFile(keyPath)
-	if err == nil {
-		key, decodeErr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(data)))
-		if decodeErr != nil || len(key) != 32 {
-			return nil, fmt.Errorf("invalid encryption key in %s", keyPath)
-		}
-		return key, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) || !create {
-		return nil, fmt.Errorf("reading encryption key %s: %w", keyPath, err)
-	}
-
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return nil, fmt.Errorf("generating encryption key: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(keyPath), 0o700); err != nil {
-		return nil, fmt.Errorf("creating encryption key folder %s: %w", filepath.Dir(keyPath), err)
-	}
-	file, err := os.OpenFile(keyPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, fmt.Errorf("creating encryption key %s: %w", keyPath, err)
-	}
-	defer file.Close()
-	if _, err := file.WriteString(base64.StdEncoding.EncodeToString(key) + "\n"); err != nil {
-		return nil, fmt.Errorf("writing encryption key %s: %w", keyPath, err)
-	}
-	return key, nil
-}
-
-func installationKeyFingerprint(key []byte) string {
-	sum := sha256.Sum256(key)
-	return hex.EncodeToString(sum[:4])
-}
-
-func newInstallationCipher(key []byte) (cipher.AEAD, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCM(block)
+	return secret.Seal(key, plain)
 }
 
 // IsSecretSet reports whether a saved key property holds a key: an empty key is saved as an empty value, never encrypted.
@@ -168,20 +114,7 @@ func EncryptSecret(plain string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return sealSecret(key, plain)
-}
-
-func sealSecret(key []byte, plain string) (string, error) {
-	gcm, err := newInstallationCipher(key)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return "", fmt.Errorf("generating nonce: %w", err)
-	}
-	sealed := gcm.Seal(nonce, nonce, []byte(plain), nil)
-	return encryptedValuePrefix + installationKeyFingerprint(key) + ":" + base64.StdEncoding.EncodeToString(sealed), nil
+	return secret.Seal(key, plain)
 }
 
 // DecryptSecret returns values without the encryption prefix unchanged, so hand-edited plain values still work.
@@ -189,38 +122,22 @@ func DecryptSecret(value string) (string, error) {
 	if !IsSecretSet(value) {
 		return "", nil
 	}
-	payload, ok := strings.CutPrefix(strings.TrimSpace(value), encryptedValuePrefix)
-	if !ok {
+	if !secret.IsEncrypted(value) {
 		return value, nil
 	}
-	fingerprint, encoded, ok := strings.Cut(payload, ":")
-	if !ok {
-		return "", fmt.Errorf("%w: the saved value is invalid", ErrSecretReentryRequired)
-	}
 	key, err := loadInstallationKey(false)
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, secret.ErrNoKey) {
 		return "", fmt.Errorf("%w: it was encrypted on another computer or the installation key was removed", ErrSecretReentryRequired)
 	}
 	if err != nil {
 		return "", err
 	}
-	if fingerprint != installationKeyFingerprint(key) {
+	plain, err := secret.Open(key, value)
+	switch {
+	case errors.Is(err, secret.ErrOtherKey):
 		return "", fmt.Errorf("%w: it was encrypted on another computer", ErrSecretReentryRequired)
-	}
-	sealed, err := base64.StdEncoding.DecodeString(encoded)
-	if err != nil {
+	case err != nil:
 		return "", fmt.Errorf("%w: the saved value is invalid", ErrSecretReentryRequired)
 	}
-	gcm, err := newInstallationCipher(key)
-	if err != nil {
-		return "", err
-	}
-	if len(sealed) < gcm.NonceSize() {
-		return "", fmt.Errorf("%w: the saved value is invalid", ErrSecretReentryRequired)
-	}
-	plain, err := gcm.Open(nil, sealed[:gcm.NonceSize()], sealed[gcm.NonceSize():], nil)
-	if err != nil {
-		return "", fmt.Errorf("%w: the saved value is invalid", ErrSecretReentryRequired)
-	}
-	return string(plain), nil
+	return plain, nil
 }
