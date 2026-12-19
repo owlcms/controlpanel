@@ -2,11 +2,15 @@ package shared
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -39,7 +43,22 @@ const (
 	ffmpegWindowsURL    = ffmpegDownloadBase + "win64-gpl-shared-" + ffmpegReleaseBranch + ".zip"
 	ffmpegLinuxAmd64URL = ffmpegDownloadBase + "linux64-gpl-shared-" + ffmpegReleaseBranch + ".tar.xz"
 	ffmpegLinuxArm64URL = ffmpegDownloadBase + "linuxarm64-gpl-shared-" + ffmpegReleaseBranch + ".tar.xz"
+
+	// BtbN has no macOS builds. These are the signed static builds of the same
+	// release, with one archive per program. The site's "latest release" links are
+	// not used: they would move to the next major release, and often return 404.
+	// When changing the release, also change the checksums in getFFmpegDownloads.
+	ffmpegMacBase     = "https://ffmpeg.martin-riedl.de/download/macos/"
+	ffmpegMacArm64URL = ffmpegMacBase + "arm64/1795207104_" + ffmpegReleaseBranch + "/"
+	ffmpegMacAmd64URL = ffmpegMacBase + "amd64/1795212433_" + ffmpegReleaseBranch + "/"
 )
+
+// ffmpegDownload is one archive to download and extract.
+type ffmpegDownload struct {
+	url    string
+	sha256 string // expected checksum, empty when the archive has no fixed content
+	subdir string // where to extract, relative to the FFmpeg directory
+}
 
 // GetSharedFFmpegDir returns the shared FFmpeg installation directory
 // under the control panel root, at the same level as java/ and node/.
@@ -150,13 +169,6 @@ func FindFFmpeg() string {
 // ffmpegMissingMarkdown explains how to install FFmpeg on platforms where the
 // control panel cannot download a bundled build.
 func ffmpegMissingMarkdown() string {
-	if GetGoos() == "darwin" {
-		return "### FFmpeg not found\n\n" +
-			"The video modules need FFmpeg, which is not bundled on macOS. Install it either way:\n\n" +
-			"- Use an installer from the [FFmpeg download page](" + ffmpegDownloadPage + ")\n" +
-			"- Run `brew install ffmpeg` if you have [Homebrew](https://brew.sh)\n\n" +
-			"Then restart the control panel.\n"
-	}
 	return "### FFmpeg not found\n\n" +
 		"The video modules need FFmpeg. Install it either way:\n\n" +
 		"- Use an installer from the [FFmpeg download page](" + ffmpegDownloadPage + ")\n" +
@@ -180,26 +192,88 @@ func ShowFFmpegError(err error, w fyne.Window) {
 	d.Show()
 }
 
-// getFFmpegDownloadURL returns the download URL for the current platform.
-func getFFmpegDownloadURL() (string, error) {
-	goos := GetGoos()
-	goarch := GetGoarch()
-
-	switch goos {
-	case "windows":
-		return ffmpegWindowsURL, nil
-	case "linux":
-		switch goarch {
-		case "amd64":
-			return ffmpegLinuxAmd64URL, nil
-		case "arm64":
-			return ffmpegLinuxArm64URL, nil
-		default:
-			return "", fmt.Errorf("unsupported Linux architecture for FFmpeg: %s", goarch)
-		}
+// getFFmpegDownloads returns the archives to download for a platform.
+func getFFmpegDownloads(goos, goarch string) ([]ffmpegDownload, error) {
+	switch goos + "/" + goarch {
+	case "windows/amd64", "windows/arm64":
+		return []ffmpegDownload{{url: ffmpegWindowsURL}}, nil
+	case "linux/amd64":
+		return []ffmpegDownload{{url: ffmpegLinuxAmd64URL}}, nil
+	case "linux/arm64":
+		return []ffmpegDownload{{url: ffmpegLinuxArm64URL}}, nil
+	case "darwin/arm64":
+		return macFFmpegDownloads(ffmpegMacArm64URL, goarch, map[string]string{
+			"ffmpeg":  "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+			"ffprobe": "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
+			"ffplay":  "aca254ff38e39185f833127edd003e2c1e3c766c588cc3780186a8eda75ebdf6",
+		}), nil
+	case "darwin/amd64":
+		return macFFmpegDownloads(ffmpegMacAmd64URL, goarch, map[string]string{
+			"ffmpeg":  "35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e",
+			"ffprobe": "41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad",
+			"ffplay":  "e4ee17a88e82f6c684a0d2ba27aea8d56b1198d4cbc95dada5688c702b650a9e",
+		}), nil
 	default:
-		return "", fmt.Errorf("unsupported OS for bundled FFmpeg: %s", goos)
+		return nil, fmt.Errorf("unsupported platform for bundled FFmpeg: %s/%s", goos, goarch)
 	}
+}
+
+// macFFmpegDownloads lists the macOS archives. Each holds a single program at its
+// root, so they are extracted to the <name>/bin layout of the other platforms.
+func macFFmpegDownloads(baseURL, goarch string, checksums map[string]string) []ffmpegDownload {
+	subdir := filepath.Join("ffmpeg-"+ffmpegReleaseBranch+"-macos-"+goarch, "bin")
+	var downloads []ffmpegDownload
+	for _, name := range []string{"ffmpeg", "ffprobe", "ffplay"} {
+		downloads = append(downloads, ffmpegDownload{url: baseURL + name + ".zip", sha256: checksums[name], subdir: subdir})
+	}
+	return downloads
+}
+
+// verifySHA256 checks the content of a file against its expected checksum.
+func verifySHA256(path, expected string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if actual := hex.EncodeToString(hash.Sum(nil)); actual != expected {
+		return fmt.Errorf("wrong checksum for %s: got %s, expected %s", filepath.Base(path), actual, expected)
+	}
+	return nil
+}
+
+// fetchFFmpegArchive downloads one archive and extracts it under destDir.
+func fetchFFmpegArchive(download ffmpegDownload, destDir string, progress ProgressCallback, cancel <-chan bool) error {
+	archivePath := filepath.Join(destDir, path.Base(download.url))
+	log.Printf("Downloading FFmpeg from: %s", download.url)
+	if err := DownloadArchive(download.url, archivePath, progress, cancel); err != nil {
+		return fmt.Errorf("downloading FFmpeg: %w", err)
+	}
+	if download.sha256 != "" {
+		if err := verifySHA256(archivePath, download.sha256); err != nil {
+			return fmt.Errorf("checking FFmpeg download: %w", err)
+		}
+	}
+
+	extractDir := filepath.Join(destDir, download.subdir)
+	log.Printf("Extracting FFmpeg to: %s", extractDir)
+	var err error
+	if strings.HasSuffix(archivePath, ".zip") {
+		err = ExtractZip(archivePath, extractDir)
+	} else {
+		err = ExtractTarXz(archivePath, extractDir)
+	}
+	if err != nil {
+		return fmt.Errorf("extracting FFmpeg: %w", err)
+	}
+	if err := os.Remove(archivePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("warning: could not remove %s: %v", archivePath, err)
+	}
+	return nil
 }
 
 var ffmpegReleasePattern = regexp.MustCompile(`^ffmpeg version n?(\d+)\.(\d+)`)
@@ -277,7 +351,8 @@ func replaceDirectory(newDir, targetDir string) error {
 // in the shared directory. A copy that is already there is replaced only once the
 // new one is known to work. Returns the path to the installed ffmpeg executable.
 func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), cancel <-chan bool) (string, error) {
-	downloadURL, err := getFFmpegDownloadURL()
+	goos := GetGoos()
+	downloads, err := getFFmpegDownloads(goos, GetGoarch())
 	if err != nil {
 		return "", err
 	}
@@ -296,31 +371,21 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 		return "", fmt.Errorf("setting permissions on %s: %w", stagingDir, err)
 	}
 
-	goos := GetGoos()
-	archiveName := "ffmpeg.tar.xz"
-	extract := ExtractTarXz
-	if goos == "windows" {
-		archiveName = "ffmpeg.zip"
-		extract = func(src, dest string) error { return ExtractZip(src, dest) }
-	}
-	archivePath := filepath.Join(stagingDir, archiveName)
-
-	log.Printf("Downloading FFmpeg from: %s", downloadURL)
-	if err := DownloadArchive(downloadURL, archivePath, progressCallback, cancel); err != nil {
-		return "", fmt.Errorf("downloading FFmpeg: %w", err)
-	}
-
-	log.Printf("Extracting FFmpeg to: %s", stagingDir)
-	if err := extract(archivePath, stagingDir); err != nil {
-		return "", fmt.Errorf("extracting FFmpeg: %w", err)
-	}
-	if err := os.Remove(archivePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("warning: could not remove %s: %v", archivePath, err)
+	for i, download := range downloads {
+		// Each archive fills an equal share of the progress bar.
+		progress := func(downloaded, total int64) {
+			if progressCallback != nil && total > 0 {
+				progressCallback(int64(i)*total+downloaded, int64(len(downloads))*total)
+			}
+		}
+		if err := fetchFFmpegArchive(download, stagingDir, progress, cancel); err != nil {
+			return "", err
+		}
 	}
 
 	staged := findFFmpegIn(stagingDir)
 	if staged == "" {
-		return "", fmt.Errorf("FFmpeg executable not found in the archive from %s", downloadURL)
+		return "", fmt.Errorf("FFmpeg executable not found in the archive from %s", downloads[0].url)
 	}
 
 	// Make executables +x on non-Windows
@@ -362,7 +427,7 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 	ffmpegDir := GetSharedFFmpegDir()
 	log.Printf("FFmpeg check: shared directory is %s", ffmpegDir)
 
-	downloadURL, urlErr := getFFmpegDownloadURL()
+	downloads, urlErr := getFFmpegDownloads(GetGoos(), GetGoarch())
 
 	// Already installed in the shared directory?
 	existing := FindLocalFFmpeg()
@@ -385,7 +450,7 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 	// Try to download our own copy first.
 	if urlErr != nil {
 		// Platform not supported for bundled FFmpeg — fall back to system PATH.
-		log.Printf("FFmpeg check: cannot determine download URL (%v) — platform not supported for bundled FFmpeg", urlErr)
+		log.Printf("FFmpeg check: %v", urlErr)
 		if systemFFmpeg := FindSystemFFmpeg(); systemFFmpeg != "" {
 			log.Printf("FFmpeg check: falling back to system FFmpeg at %s", systemFFmpeg)
 			return systemFFmpeg, nil
@@ -394,7 +459,7 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 		return "", ErrFFmpegNotFound
 	}
 
-	log.Printf("FFmpeg check: will download bundled FFmpeg from %s", downloadURL)
+	log.Printf("FFmpeg check: will download bundled FFmpeg from %s", downloads[0].url)
 
 	cancel := make(chan bool)
 	var progressBar *widget.ProgressBar
