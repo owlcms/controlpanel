@@ -1,11 +1,8 @@
-@name: Linux test build
+name: Linux test build
 
 # Builds a bare linux/amd64 binary for testing, without packaging or publishing a release.
-# Run it by pushing to the linux-test branch, or with workflow_dispatch.
+# Run it with workflow_dispatch only; pushing never starts it.
 on:
-  push:
-    branches:
-      - linux-test
   workflow_dispatch:
 
 jobs:
