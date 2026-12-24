@@ -940,15 +940,18 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       shell: bash
       run: |
+        # --target: the tag goes on the commit that was built. By default it would go on the latest commit of master.
         if gh release view "${TAG}" >/dev/null 2>&1; then
           echo "Release ${TAG} already exists; adding assets to it"
         elif [[ "${TAG}" == *"-"* ]]; then
           gh release create ${{ env.TAG }} \
+            --target "${GITHUB_SHA}" \
             --title "owlcms Control Panel ${{ env.TAG }}" \
             --notes-file ./dist/ReleaseNotes.md \
             --prerelease
         else
           gh release create ${{ env.TAG }} \
+            --target "${GITHUB_SHA}" \
             --title "owlcms Control Panel ${{ env.TAG }}" \
             --notes-file ./dist/ReleaseNotes.md
         fi
