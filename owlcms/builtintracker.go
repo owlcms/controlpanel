@@ -166,6 +166,8 @@ func startBuiltinTracker(version string, detached bool, status func(string)) (*b
 	env = shared.UpsertEnv(env, "PORT", port)
 	env = shared.UpsertEnv(env, "OWLCMS_UPDATEKEY", connection.Key)
 	env = shared.UpsertEnv(env, "TRACKER_LAUNCHER", launcher)
+	// the tracker calls itself OWLCMS Plug-ins, as in the OWLCMS menu
+	env = shared.UpsertEnv(env, "TRACKER_BUILTIN", "true")
 	env = shared.UpsertEnv(env, "OWLCMS_CONTROLPANEL", launcher)
 
 	cmd := exec.Command(node, builtinTrackerScript)

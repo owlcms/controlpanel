@@ -29,6 +29,8 @@ the tracker are then not available.
 The built-in tracker uses port 8096. To use another port, add `CONTROLPANEL_BUILTIN_TRACKER_PORT=8097` (for example) to
 the `env.properties` file of the OWLCMS installation directory.
 
+In OWLCMS, the **Plug-ins** menu entry opens the built-in tracker.
+
 A separate or remote tracker is configured with the other options, and is connected in addition to the built-in one. The
 Tracker tab is for separate trackers. It is shown when one is installed, or when it is selected in the Modules menu.
 

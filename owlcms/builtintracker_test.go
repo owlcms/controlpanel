@@ -216,6 +216,9 @@ func TestBuiltinTrackerStartsWithItsKeyAndStops(t *testing.T) {
 	if got := response.Header.Get("key"); first.Key == "" || got != first.Key {
 		t.Fatalf("the tracker does not have the key given to OWLCMS (key given: %v)", first.Key != "")
 	}
+	if response.Header.Get("builtin") != "true" {
+		t.Fatal("the tracker was not told that it is the built-in one")
+	}
 	if runningBuiltinTracker() == nil {
 		t.Fatal("the running tracker was not recognized")
 	}
@@ -316,6 +319,7 @@ func TestBuiltinTrackerHelper(t *testing.T) {
 		}
 		_ = http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("key", os.Getenv("OWLCMS_UPDATEKEY"))
+			w.Header().Set("builtin", os.Getenv("TRACKER_BUILTIN"))
 		}))
 		os.Exit(1)
 	case "fail":
