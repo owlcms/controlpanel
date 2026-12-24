@@ -2,7 +2,6 @@ package tracker
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -172,14 +171,29 @@ func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extr
 	}
 
 	result := ActionResult{Version: targetInstallVersion, Path: extractDir}
-	if err := copyFiles(filepath.Join(currentVersionDir, "local"), filepath.Join(extractDir, "local"), true); err != nil {
-		log.Printf("No local files to copy from %s: %v", currentVersionDir, err)
-	} else {
-		result.LocalFilesCopied = true
+	if result.LocalFilesCopied, err = copyUserFiles(currentVersionDir, extractDir); err != nil {
+		return ActionResult{}, err
 	}
 
 	success = true
 	return result, nil
+}
+
+// copyUserFiles copies what belongs to the user from one version to another: plugins, or local for the versions of Tracker
+// that do not have plugins. Each is copied when it exists. It tells whether there was something to copy.
+func copyUserFiles(sourceDir, destDir string) (bool, error) {
+	copied := false
+	for _, name := range []string{"plugins", "local"} {
+		source := filepath.Join(sourceDir, name)
+		if info, err := os.Stat(source); err != nil || !info.IsDir() {
+			continue
+		}
+		if err := copyFiles(source, filepath.Join(destDir, name), true); err != nil {
+			return copied, fmt.Errorf("copying %s from %s: %w", name, sourceDir, err)
+		}
+		copied = true
+	}
+	return copied, nil
 }
 
 func validateImportCompatibility(sourceVersion, targetVersion, sourceDir, destDir string, allowMismatchedCustomBuilds bool) error {
@@ -222,11 +236,11 @@ func importDataAndConfig(sourceVersion, destVersion string, allowMismatchedCusto
 	}
 
 	result := ActionResult{Version: destVersion, Path: destDir}
-	if err := copyFiles(filepath.Join(sourceDir, "local"), filepath.Join(destDir, "local"), true); err != nil {
-		log.Printf("No local files to copy from %s: %v", sourceDir, err)
-	} else {
-		result.LocalFilesCopied = true
+	copied, err := copyUserFiles(sourceDir, destDir)
+	if err != nil {
+		return ActionResult{}, err
 	}
+	result.LocalFilesCopied = copied
 	return result, nil
 }
 
