@@ -9,13 +9,17 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
-### 3.12.0
+### 3.13.0
 
 - OWLCMS 70 and later contain a tracker, which now starts and stops with OWLCMS. Node.js is installed if needed.
   - New option **Run the built-in tracker if present** in the Default Tracker Connection dialog. Each version can override it in its own Tracker Connection options.
   - A separate or remote tracker is connected in addition to the built-in one. If both use the same port, only the built-in tracker is started.
   - Update and import copy the plugins added to the built-in tracker.
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
+- Updating a separate tracker, or importing from another version, also copies its `plugins` folder.
+
+### 3.12.0
+
 - **Video must be updated to 3.2.0 or later after installing this version.**
   - On Windows and Linux, with earlier Video versions, cameras that use a GPU encoder do not start with the FFmpeg installed by this version.
   - The control panel now installs FFmpeg 9.1 on Windows, Linux and macOS, and requires 9.1 as a minimum. An older copy, or a development build, is replaced the next time Video is installed or launched.
