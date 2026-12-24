@@ -176,6 +176,10 @@ type owlcmsLaunchParams struct {
 	TrackerKeyWarning string
 	AutoTracker       *tracker.LocalConnection
 	TrackerURL        string
+	// BuiltinTracker is the tracker contained in this version, when it was started.
+	BuiltinTracker *builtinTracker
+	// SeparateTrackerSkipped is set when the built-in tracker replaces the automatic launch of a separate one.
+	SeparateTrackerSkipped bool
 }
 
 const daemonMainClass = "app.owlcms.MainWrapper"
@@ -215,6 +219,8 @@ func applyOwlcmsPropertiesToEnv(env []string, props *properties.Properties) []st
 		trackerConnectionPortSetting:       {},
 		trackerConnectionDefaultEnabledKey: {},
 		trackerAutoLaunchSetting:           {},
+		builtinTrackerSetting:              {},
+		builtinTrackerPortSetting:          {},
 		trackerConnectionKeyEnv:            {},
 		checkpointFolderSetting:            {},
 	}
@@ -413,7 +419,17 @@ func LaunchDaemon(version string, out io.Writer) error {
 		log.Printf("LaunchDaemon: port %s successfully freed", params.TargetPort)
 	}
 
-	return launchDaemonDetached(version, params, out)
+	startBuiltinTrackerForCommandLine(version, params, true)
+	err = launchDaemonDetached(version, params, out)
+	if err != nil && params.BuiltinTracker != nil {
+		// a slow OWLCMS may still be starting: keep its tracker
+		if running, findErr := FindRunningOwlcms(); findErr == nil && running == nil {
+			if stopErr := StopBuiltinTracker(); stopErr != nil {
+				log.Printf("Failed to stop the built-in tracker: %v", stopErr)
+			}
+		}
+	}
+	return err
 }
 
 // LaunchForeground starts OWLCMS from the command line and blocks until it exits.
@@ -435,6 +451,15 @@ func LaunchForeground(version string) error {
 			return fmt.Errorf("port %s is still in use after cleanup", params.TargetPort)
 		}
 	}
+	startBuiltinTrackerForCommandLine(version, params, false)
+	defer func() {
+		if params.BuiltinTracker == nil {
+			return
+		}
+		if err := StopBuiltinTracker(); err != nil {
+			log.Printf("Failed to stop the built-in tracker: %v", err)
+		}
+	}()
 	return launchSupervisedForeground(version, params)
 }
 
@@ -676,6 +701,12 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 		releaseJavaLock()
 		return fmt.Errorf("load automatic Tracker setting: %w", err)
 	}
+	builtin, err := builtinTrackerRunsFor(version)
+	if err != nil {
+		goBackToMainScreen()
+		releaseJavaLock()
+		return fmt.Errorf("load built-in tracker setting: %w", err)
+	}
 	params, err := prepareOwlcmsLaunch(version, nil, automatic)
 	if err != nil {
 		goBackToMainScreen()
@@ -690,18 +721,46 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 		dialog.ShowInformation("Tracker Shared Key", params.TrackerKeyWarning, mainWindow)
 	}
 	start := func() {
-		if !automatic {
+		if !automatic && !builtin {
 			continueOwlcmsLaunch(version, params, launchButton, stopBtn)
 			return
 		}
 		launchButton.Disable()
-		statusLabel.SetText("Starting the latest installed Tracker...")
-		statusLabel.Show()
+		status := func(text string) {
+			fyne.Do(func() {
+				statusLabel.SetText(text)
+				statusLabel.Show()
+			})
+		}
 		go func() {
+			if builtin {
+				builtinConnection, err := startBuiltinTracker(version, false, status)
+				if err != nil {
+					warning := builtinTrackerWarning(version, err)
+					log.Print(warning)
+					fyne.Do(func() {
+						dialog.ShowInformation("Built-in Tracker", warning, mainWindow)
+					})
+				} else {
+					applyBuiltinTracker(params, builtinConnection)
+				}
+			}
+			if automatic && !separateTrackerCanRun(params) {
+				skipSeparateTracker(params)
+			}
+			if !automatic || params.SeparateTrackerSkipped {
+				fyne.Do(func() {
+					launchButton.Enable()
+					continueOwlcmsLaunch(version, params, launchButton, stopBtn)
+				})
+				return
+			}
+			status("Starting the latest installed Tracker...")
 			connection, err := tracker.StartLatestForOwlcms()
 			fyne.Do(func() {
 				launchButton.Enable()
 				if err != nil {
+					go stopTrackers(params)
 					releaseJavaLock()
 					goBackToMainScreen()
 					dialog.ShowError(fmt.Errorf("automatic Tracker launch: %w", err), mainWindow)
@@ -732,7 +791,21 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 	return nil
 }
 
-func stopAutomaticTracker(params *owlcmsLaunchParams) {
+// startedTracker reports whether a tracker was started for this launch and must stop with OWLCMS.
+func (params *owlcmsLaunchParams) startedTracker() bool {
+	return params.AutoTracker != nil || params.BuiltinTracker != nil
+}
+
+// stopTrackers stops the trackers started for this OWLCMS launch.
+func stopTrackers(params *owlcmsLaunchParams) {
+	if params.BuiltinTracker != nil {
+		if err := StopBuiltinTracker(); err != nil {
+			log.Printf("Failed to stop the built-in tracker: %v", err)
+			fyne.Do(func() {
+				dialog.ShowError(fmt.Errorf("failed to stop the built-in tracker after OWLCMS stopped: %w", err), mainWindow)
+			})
+		}
+	}
 	if params.AutoTracker == nil {
 		return
 	}
@@ -766,14 +839,14 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 
 	originalDir, err := os.Getwd()
 	if err != nil {
-		go stopAutomaticTracker(params)
+		go stopTrackers(params)
 		dialog.ShowError(fmt.Errorf("getting current directory: %w", err), mainWindow)
 		goBackToMainScreen()
 		return
 	}
 
 	if err := os.Chdir(params.VersionDir); err != nil {
-		go stopAutomaticTracker(params)
+		go stopTrackers(params)
 		launchButton.Show()
 		dialog.ShowError(fmt.Errorf("changing to version directory: %w", err), mainWindow)
 		return
@@ -800,7 +873,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 
 		log.Printf("Starting OWLCMS %s with command: %v\n", version, cmd.Args)
 		if err := cmd.Start(); err != nil {
-			go stopAutomaticTracker(params)
+			go stopTrackers(params)
 			statusLabel.SetText(fmt.Sprintf("Failed to start OWLCMS %s", version))
 			releaseJavaLock()
 			launchButton.Show()
@@ -831,7 +904,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 		}
 		appDirLink.Show()
 		configureTokenUI()
-		configureTrackerConnectionUI(version, params.TrackerURL)
+		configureTrackerConnectionUI(version, params)
 		configureTailLogLink(version, appDir)
 
 		// Start monitoring for startup.log (when supported by the OWLCMS version)
@@ -847,18 +920,18 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 
 		go func(retryCount int, pid int) {
 			if err := <-monitorChan; err != nil {
-				if params.AutoTracker != nil && shared.IsProcessRunning(pid) {
+				if params.startedTracker() && shared.IsProcessRunning(pid) {
 					log.Printf("OWLCMS %d did not become ready; waiting for it to exit before stopping Tracker: %v", pid, err)
 					fyne.Do(func() {
 						statusLabel.SetText(fmt.Sprintf("OWLCMS %d did not become ready; it is still running", pid))
 					})
 					<-done
-					stopAutomaticTracker(params)
+					stopTrackers(params)
 					restoreOwlcmsStoppedUI(stopBtn, launchButton, fmt.Sprintf("OWLCMS %s stopped", version))
 					return
 				}
 				if !shared.IsProcessRunning(pid) {
-					stopAutomaticTracker(params)
+					stopTrackers(params)
 				}
 				if killedByUs || stopInProgress.Load() {
 					log.Printf("OWLCMS process %d stopped before readiness during intentional stop: %v", pid, err)
@@ -897,7 +970,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 				}
 				appDirLink.Show()
 				configureTokenUI()
-				configureTrackerConnectionUI(version, params.TrackerURL)
+				configureTrackerConnectionUI(version, params)
 				configureTailLogLink(version, appDir)
 			})
 
@@ -957,7 +1030,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 			}
 
 			currentProcess = nil
-			stopAutomaticTracker(params)
+			stopTrackers(params)
 			killedByUs = false
 			stopInProgress.Store(false)
 			clearRuntimeState()

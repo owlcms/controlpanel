@@ -209,6 +209,8 @@ func TestApplyPropertiesToEnvSkipsControlPanelTrackerSettings(t *testing.T) {
 	props.Set(trackerConnectionPortSetting, "443")
 	props.Set(trackerConnectionDefaultEnabledKey, "false")
 	props.Set(checkpointFolderSetting, "/Users/me/checkpoints")
+	props.Set(builtinTrackerSetting, "true")
+	props.Set(builtinTrackerPortSetting, "8097")
 
 	env := applyOwlcmsPropertiesToEnv(nil, props)
 	if len(env) != 0 {

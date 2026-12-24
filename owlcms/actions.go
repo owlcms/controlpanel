@@ -214,6 +214,14 @@ func ImportDataAndConfig(sourceVersion, destVersion string) (ActionResult, error
 		result.EnvCopied = true
 	}
 
+	// the user's additions to the built-in tracker; everything else in tracker/ comes with the version
+	trackerPlugins := filepath.Join(builtinTrackerDir, "plugins")
+	if info, err := os.Stat(filepath.Join(sourceDir, trackerPlugins)); err == nil && info.IsDir() && hasBuiltinTracker(destVersion) {
+		if err := copyFiles(filepath.Join(sourceDir, trackerPlugins), filepath.Join(destDir, trackerPlugins), true); err != nil {
+			return ActionResult{}, fmt.Errorf("failed to copy the plugins of the built-in tracker: %w", err)
+		}
+	}
+
 	reportPath, err := restoreLocalFilesFromPreviousVersionWithReport(destDir, sourceDir)
 	if err != nil {
 		return ActionResult{}, fmt.Errorf("failed to process local files: %w", err)

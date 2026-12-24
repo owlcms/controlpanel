@@ -288,7 +288,7 @@ func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size)
 
 	selection := loadModuleVisibility(a.Preferences(), moduleVisibility{
 		owlcms:  true,
-		tracker: true,
+		tracker: hasInstalledVersions(tracker.GetInstallDir()),
 		firmata: hasInstalledVersions(firmata.GetInstallDir()),
 		video:   hasInstalledVersions(video.GetInstallDir()),
 	})
@@ -526,6 +526,10 @@ func joinProgramNames(programs []string) string {
 func stopClosableRunningProcesses(w fyne.Window) {
 	if owlcms.IsLocalProcessRunning() {
 		owlcms.StopRunningProcess(w)
+		// not left to the end of the OWLCMS stop: the window closes before that
+		if err := owlcms.StopBuiltinTracker(); err != nil {
+			log.Printf("Failed to stop the built-in tracker: %v", err)
+		}
 	}
 	if tracker.IsLocalProcessRunning() {
 		tracker.StopRunningProcess(w)
@@ -904,6 +908,12 @@ func stopOneModule(label, metadataPath, pidFilePath, port, fallbackVersion strin
 	if running == nil {
 		log.Printf("%s is not running", label)
 		fmt.Printf("%s is not running\n", label)
+		if label == "owlcms" {
+			// left behind when OWLCMS ended by itself
+			if err := owlcms.StopBuiltinTracker(); err != nil {
+				log.Printf("Failed to stop the built-in tracker: %v", err)
+			}
+		}
 		_ = shared.ClearRuntimeMetadata(metadataPath)
 		return false
 	}

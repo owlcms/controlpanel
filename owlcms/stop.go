@@ -98,8 +98,20 @@ func (t *stopTrace) String() string { return strings.Join(t.lines, "\n") }
 // no process handle for it: it asks OWLCMS to stop itself (exit 0, never
 // restarted), then terminates the listener. It acts only on the OWLCMS listening
 // on the port and never on its parent; returns nil when no OWLCMS is running.
-// The returned trace describes what was found and done.
+// The returned trace describes what was found and done. The built-in tracker is
+// stopped once OWLCMS is.
 func StopRunningOwlcms() (*stopTrace, error) {
+	trace, err := stopOwlcmsListener()
+	if err != nil {
+		return trace, err
+	}
+	if err := StopBuiltinTracker(); err != nil {
+		trace.add("The built-in tracker could not be stopped: %v", err)
+	}
+	return trace, nil
+}
+
+func stopOwlcmsListener() (*stopTrace, error) {
 	trace := &stopTrace{}
 	running, err := FindRunningOwlcms()
 	if err != nil {

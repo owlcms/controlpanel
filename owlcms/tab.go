@@ -40,6 +40,8 @@ var (
 	trackerConnectionLabel    *widget.Label
 	trackerURLLink            *widget.Hyperlink
 	trackerConnectionRow      *fyne.Container
+	separateTrackerRow        *fyne.Container
+	builtinTrackerLink        *widget.Hyperlink
 	tokenLabel                *widget.Label
 	tokenCopyButton           *widget.Button
 	tokenRow                  *fyne.Container
@@ -84,7 +86,11 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 	statusRow = container.NewHBox(statusLabel, urlLink)
 	trackerConnectionLabel = widget.NewLabel("")
 	trackerURLLink = widget.NewHyperlink("", nil)
-	trackerConnectionRow = container.NewHBox(trackerConnectionLabel, trackerURLLink)
+	separateTrackerRow = container.NewHBox(trackerConnectionLabel, trackerURLLink)
+	separateTrackerRow.Hide()
+	builtinTrackerLink = widget.NewHyperlink("Open the built-in tracker in a browser", nil)
+	builtinTrackerLink.Hide()
+	trackerConnectionRow = container.NewVBox(container.NewHBox(builtinTrackerLink), separateTrackerRow)
 	trackerConnectionRow.Hide()
 
 	tokenLabel = widget.NewLabel("")
@@ -533,12 +539,15 @@ func showTrackerConnectionDialog(w fyne.Window) {
 	enabledCheck.SetChecked(enabled)
 	autoCheck := widget.NewCheck("Launch the latest locally installed tracker and connect when starting OWLCMS", nil)
 	autoCheck.SetChecked(defaultTrackerAutoLaunch())
+	builtinInitial := builtinTrackerCheckedByDefault()
+	builtinCheck := widget.NewCheck("Run the built-in tracker if present", nil)
+	builtinCheck.SetChecked(builtinInitial)
 	statusLabel := widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord
 
 	updateStatusText := func() {
 		if autoCheck.Checked {
-			statusLabel.SetText("Graphical launches use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops.")
+			statusLabel.SetText("Graphical launches use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops. It is not launched when the built-in tracker uses the same port.")
 			return
 		}
 		trackerURL := effectiveTrackerURL(urlEntry.Text)
@@ -548,7 +557,7 @@ func showTrackerConnectionDialog(w fyne.Window) {
 			keyText = "using this shared key"
 		}
 		if !enabledCheck.Checked {
-			statusLabel.SetText(fmt.Sprintf("New OWLCMS versions will not connect by default. Versions can use %s%s individually.", trackerURL, suffix))
+			statusLabel.SetText(fmt.Sprintf("New OWLCMS versions will not connect to a separate tracker by default. Versions can use %s%s individually.", trackerURL, suffix))
 		} else {
 			statusLabel.SetText(fmt.Sprintf("New OWLCMS versions will connect to Tracker at %s%s, %s.", trackerURL, suffix, keyText))
 		}
@@ -576,6 +585,9 @@ func showTrackerConnectionDialog(w fyne.Window) {
 	autoCheck.OnChanged(autoCheck.Checked)
 
 	content := container.NewVBox(
+		builtinCheck,
+		builtinTrackerNote(),
+		widget.NewSeparator(),
 		autoCheck,
 		enabledCheck,
 		widget.NewForm(
@@ -596,7 +608,21 @@ func showTrackerConnectionDialog(w fyne.Window) {
 			if !ok {
 				return
 			}
+			saveBuiltin := func() bool {
+				// saved only when changed: until then, versions that contain a tracker run it
+				if builtinCheck.Checked == builtinInitial {
+					return true
+				}
+				if err := SaveProperty(builtinTrackerSetting, strconv.FormatBool(builtinCheck.Checked)); err != nil {
+					dialog.ShowError(fmt.Errorf("failed to save the built-in tracker setting: %w", err), w)
+					return false
+				}
+				return true
+			}
 			if autoCheck.Checked {
+				if !saveBuiltin() {
+					return
+				}
 				if err := SaveProperty(trackerAutoLaunchSetting, "true"); err != nil {
 					dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
 					return
@@ -623,6 +649,9 @@ func showTrackerConnectionDialog(w fyne.Window) {
 					return
 				}
 			}
+			if !saveBuiltin() {
+				return
+			}
 			if err := SaveDefaultTrackerConnection(baseURL, port, enabledCheck.Checked); err != nil {
 				dialog.ShowError(fmt.Errorf("failed to save default tracker connection: %w", err), w)
 				return
@@ -644,8 +673,15 @@ func showTrackerConnectionDialog(w fyne.Window) {
 	d.Show()
 }
 
+func builtinTrackerNote() *widget.Label {
+	note := widget.NewLabel("OWLCMS 70 and later contain a tracker, which starts and stops with OWLCMS. Uncheck only if the computer cannot run both: the features provided by the tracker are then not available.\nThe options below are for another tracker, in addition to the built-in one.")
+	note.Wrapping = fyne.TextWrapWord
+	return note
+}
+
 func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
-	if len(tracker.GetAllInstalledVersions()) == 0 {
+	builtin := hasBuiltinTracker(version)
+	if !builtin && len(tracker.GetAllInstalledVersions()) == 0 {
 		dialog.ShowInformation("No Tracker Installed", "Install a Tracker version first (on the Tracker tab), then configure the connection.", w)
 		return
 	}
@@ -688,12 +724,18 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 
 	updateStatusText := func() {
 		if autoCheck.Checked {
-			statusLabel.SetText(fmt.Sprintf("Graphical launches of version %s use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops.", version))
+			text := fmt.Sprintf("Graphical launches of version %s use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops.", version)
+			if builtin {
+				text += " It is not launched when the built-in tracker uses the same port."
+			}
+			statusLabel.SetText(text)
 			return
 		}
 		if enabledCheck.Checked {
 			trackerURL := effectiveTrackerURL(urlEntry.Text)
 			statusLabel.SetText(fmt.Sprintf("Version %s will connect to Tracker at %s%s.", version, trackerURL, trackerPortSuffix(trackerURL, effectiveTrackerPort(urlEntry.Text, portEntry.Text))))
+		} else if builtin {
+			statusLabel.SetText(fmt.Sprintf("Version %s will not connect to a separate tracker.", version))
 		} else {
 			statusLabel.SetText(fmt.Sprintf("Version %s will not connect to Tracker.", version))
 		}
@@ -728,7 +770,32 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 	enabledCheck.SetChecked(GetTrackerConnectionPortForRelease(version) != "")
 	useDefaultAuto.OnChanged(useDefaultAuto.Checked)
 
+	builtinDefault, _ := builtinTrackerDefault()
+	builtinValue, hasBuiltinOverride, err := builtinTrackerOverride(version)
+	if err != nil {
+		dialog.ShowError(fmt.Errorf("failed to load the built-in tracker setting: %w", err), w)
+		return
+	}
+	builtinCheck := widget.NewCheck("Run the built-in tracker", nil)
+	useDefaultBuiltin := widget.NewCheck("Use default built-in tracker setting", nil)
+	useDefaultBuiltin.OnChanged = func(useDefault bool) {
+		if useDefault {
+			builtinCheck.SetChecked(builtinDefault)
+			builtinCheck.Disable()
+		} else {
+			builtinCheck.Enable()
+		}
+	}
+	builtinCheck.SetChecked(builtinValue)
+	useDefaultBuiltin.SetChecked(!hasBuiltinOverride)
+
+	builtinOptions := container.NewVBox(useDefaultBuiltin, builtinCheck, builtinTrackerNote(), widget.NewSeparator())
+	if !builtin {
+		builtinOptions.Hide()
+	}
+
 	content := container.NewVBox(
+		builtinOptions,
 		useDefaultAuto,
 		autoCheck,
 		enabledCheck,
@@ -749,6 +816,18 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 		func(ok bool) {
 			if !ok {
 				return
+			}
+			if builtin {
+				var err error
+				if useDefaultBuiltin.Checked {
+					err = DeletePropertyForRelease(version, builtinTrackerSetting)
+				} else {
+					err = SavePropertyForRelease(version, builtinTrackerSetting, strconv.FormatBool(builtinCheck.Checked))
+				}
+				if err != nil {
+					dialog.ShowError(fmt.Errorf("failed to save the built-in tracker setting: %w", err), w)
+					return
+				}
 			}
 			saveAuto := func() error {
 				if useDefaultAuto.Checked {
@@ -1086,7 +1165,11 @@ func restoreOwlcmsRunningUI(version, port string, pid int) {
 	urlLink.SetText("Open OWLCMS in a browser")
 	urlLink.Show()
 	configureTokenUI()
-	configureTrackerConnectionUI(version)
+	configureTrackerConnectionUI(version, nil)
+	go func() {
+		running := runningBuiltinTracker()
+		fyne.Do(func() { showBuiltinTrackerLink(running) })
+	}()
 
 	appDir := filepath.Join(installDir, version)
 	appDirLink.SetText(fmt.Sprintf("Open OWLCMS %s directory", version))
@@ -1111,23 +1194,57 @@ func configureTokenUI() {
 	tokenRow.Show()
 }
 
-func configureTrackerConnectionUI(version string, actualURL ...string) {
+// configureTrackerConnectionUI shows the trackers OWLCMS is connected to; params is nil for an OWLCMS that was already
+// running.
+func configureTrackerConnectionUI(version string, params *owlcmsLaunchParams) {
 	connectionURL := ""
-	if len(actualURL) > 0 {
-		connectionURL = actualURL[0]
+	if params != nil {
+		showBuiltinTrackerLink(params.BuiltinTracker)
+		connectionURL = params.TrackerURL
 	}
-	if connectionURL == "" {
+	if connectionURL == "" && (params == nil || !params.SeparateTrackerSkipped) {
 		connectionURL = GetTrackerConnectionURLForRelease(version)
 	}
-	if connectionURL == "" {
+	if params != nil && params.BuiltinTracker != nil && connectionURL == params.BuiltinTracker.url() {
+		// the saved address is the one of the built-in tracker
+		connectionURL = ""
+	}
+	showSeparateTracker(connectionURL)
+}
+
+func showBuiltinTrackerLink(connection *builtinTracker) {
+	if connection == nil {
+		builtinTrackerLink.Hide()
+	} else {
+		if err := builtinTrackerLink.SetURLFromString("http://localhost:" + connection.Port); err != nil {
+			log.Printf("Invalid built-in tracker address: %v", err)
+			return
+		}
+		builtinTrackerLink.Show()
+	}
+	refreshTrackerConnectionRow()
+}
+
+// refreshTrackerConnectionRow shows the row when it has something to show.
+func refreshTrackerConnectionRow() {
+	if builtinTrackerLink.Visible() || separateTrackerRow.Visible() {
+		trackerConnectionRow.Show()
+	} else {
 		trackerConnectionRow.Hide()
+	}
+	trackerConnectionRow.Refresh()
+}
+
+func showSeparateTracker(connectionURL string) {
+	defer refreshTrackerConnectionRow()
+	separateTrackerRow.Hide()
+	if connectionURL == "" {
 		return
 	}
 	trackerConnectionLabel.SetText(fmt.Sprintf("Connecting to tracker %s  ", connectionURL))
 
 	browserURL, err := url.Parse(connectionURL)
 	if err != nil {
-		trackerConnectionRow.Hide()
 		return
 	}
 	switch browserURL.Scheme {
@@ -1136,13 +1253,12 @@ func configureTrackerConnectionUI(version string, actualURL ...string) {
 	case "wss":
 		browserURL.Scheme = "https"
 	default:
-		trackerConnectionRow.Hide()
 		return
 	}
 	browserURL.Path = ""
 	trackerURLLink.SetURL(browserURL)
 	trackerURLLink.SetText("Open Tracker in a browser")
-	trackerConnectionRow.Show()
+	separateTrackerRow.Show()
 }
 
 // reconnectOwlcmsRuntime attaches the UI to the OWLCMS listening on its port.
@@ -1392,6 +1508,7 @@ func HandleSignalCleanup() {
 
 		// Use forceful termination since we need to exit quickly
 		_ = currentProcess.Process.Kill()
+		stopBuiltinTrackerOnExit()
 		clearRuntimeState()
 		releaseJavaLock()
 		return
@@ -1400,8 +1517,15 @@ func HandleSignalCleanup() {
 	if activeRuntime != nil {
 		killedByUs = true
 		killRunningOwlcmsNow()
+		stopBuiltinTrackerOnExit()
 		clearRuntimeState()
 		releaseJavaLock()
+	}
+}
+
+func stopBuiltinTrackerOnExit() {
+	if err := StopBuiltinTracker(); err != nil {
+		log.Printf("Could not stop the built-in tracker on exit: %v", err)
 	}
 }
 
