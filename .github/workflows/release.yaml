@@ -1027,10 +1027,17 @@ jobs:
         grep -Fqx "cask \"${versioned_cask_name}\" do" "${versioned_cask_file}"
         grep -Fqx "  version \"${TAG}\"" "${versioned_cask_file}"
 
+        # An alpha is only for the people who ask for it: it gets its own cask, and the prerelease cask stays as it was
+        if [[ "${TAG}" == *"-alpha"* ]]; then
+          git -C "${TAP_DIR}" checkout -- "${cask_path}"
+          cask_name="${versioned_cask_name}"
+        fi
+
         echo "cask_name=${cask_name}" >> "${GITHUB_OUTPUT}"
         echo "cask_path=${cask_path}" >> "${GITHUB_OUTPUT}"
         echo "versioned_cask_path=${versioned_cask_path}" >> "${GITHUB_OUTPUT}"
-        if git -C "${TAP_DIR}" diff --quiet -- "${cask_path}" "${versioned_cask_path}"; then
+        # status, unlike diff, also sees a new cask
+        if [[ -z "$(git -C "${TAP_DIR}" status --porcelain -- "${cask_path}" "${versioned_cask_path}")" ]]; then
           echo "changed=false" >> "${GITHUB_OUTPUT}"
         else
           echo "changed=true" >> "${GITHUB_OUTPUT}"
