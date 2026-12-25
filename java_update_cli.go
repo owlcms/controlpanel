@@ -15,48 +15,35 @@ import (
 	"controlpanel/shared"
 )
 
-func checkJavaAtHeadlessStartup(in *bufio.Reader, interactive bool, out, errOut io.Writer) {
-	installed, err := shared.InspectJava("jdk-25")
-	installedVersion := ""
-	needsUpdate := errors.Is(err, shared.ErrJavaNotInstalled)
-	if installed != nil {
-		installedVersion = installed.Version
-		meets, compareErr := shared.JavaVersionAtLeast(installedVersion, shared.MinimumJavaVersion)
-		if compareErr != nil {
-			log.Printf("Cannot compare installed Java %s with minimum %s: %v",
-				installedVersion, shared.MinimumJavaVersion, compareErr)
-		} else {
-			needsUpdate = !meets
-		}
-	} else if err != nil && !needsUpdate {
-		log.Printf("Cannot inspect installed Java: %v", err)
-	}
-	if !needsUpdate {
+func checkRuntimesAtHeadlessStartup(in *bufio.Reader, interactive bool, out, errOut io.Writer) {
+	missing := installedModuleRuntimes().Missing()
+	if !missing.Any() {
 		return
 	}
 
-	message := fmt.Sprintf("Java security update required: installed %s, required %s.",
-		displayJavaVersion(installedVersion), shared.MinimumJavaVersion)
+	message := fmt.Sprintf("The installed modules require %s.", missing.Describe())
 	fmt.Fprintln(errOut, message)
 	log.Print(message)
 	if !interactive {
-		fmt.Fprintln(errOut, "Java was not updated; use the GUI or 'java update' interactively.")
+		fmt.Fprintln(errOut, "Nothing was installed; use the GUI or start interactively.")
 		return
 	}
 
-	fmt.Fprint(out, "Download and install the latest Java 25 now? [Y/n] ")
+	fmt.Fprint(out, "Download and install now? [Y/n] ")
 	answer, readErr := in.ReadString('\n')
 	if readErr != nil && len(answer) == 0 {
-		fmt.Fprintf(errOut, "Cannot read Java update choice: %v\n", readErr)
+		fmt.Fprintf(errOut, "Cannot read the choice: %v\n", readErr)
 		return
 	}
 	answer = strings.TrimSpace(strings.ToLower(answer))
 	if answer != "" && answer != "y" && answer != "yes" {
 		return
 	}
-	if _, err := updateJavaHeadless(false, out); err != nil {
-		fmt.Fprintf(errOut, "Java update was not installed: %v\n", err)
+	if err := shared.EnsureRuntimes(missing, func(text string) { fmt.Fprintf(out, "\r%s", text) }, nil); err != nil {
+		fmt.Fprintf(errOut, "\nInstallation failed: %v\n", err)
+		return
 	}
+	fmt.Fprintln(out)
 }
 
 func executeREPLJava(args []string, out io.Writer) error {

@@ -278,6 +278,10 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 			})
 			log.Println("Extraction completed")
 
+			runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Node: true}, func(text string) {
+				fyne.Do(func() { messageLabel.SetText(text) })
+			}, nil)
+
 			message := fmt.Sprintf(
 				"Successfully installed Tracker version %s\n\n"+
 					"Location: %s\n\n"+
@@ -290,6 +294,9 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 				updateExplanation()
 				progressDialog.Hide()
 				dialog.ShowInformation("Installation Complete", message, w)
+				if runtimeErr != nil {
+					dialog.ShowError(runtimeErr, w)
+				}
 				recomputeVersionList(w)
 				checkForNewerVersion()
 			})

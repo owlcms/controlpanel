@@ -212,6 +212,12 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 			})
 		}
 
+		runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Java: true, Node: true}, func(text string) {
+			if w != nil {
+				fyne.Do(func() { messageLabel.SetText(text) })
+			}
+		}, nil)
+
 		message := fmt.Sprintf(
 			"Successfully installed OWLCMS version %s\n\n"+
 				"Location: %s\n\n"+
@@ -222,6 +228,9 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 		if w != nil {
 			fyne.Do(func() {
 				dialog.ShowInformation("Installation Complete", message, w)
+				if runtimeErr != nil {
+					dialog.ShowError(runtimeErr, w)
+				}
 				_ = isInitialDownload // keep parameter stable even if caller distinguishes paths
 				HideDownloadables()
 				setOwlcmsTabMode(w)
@@ -230,6 +239,9 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 				w.Content().Refresh()
 			})
 		} else {
+			if runtimeErr != nil {
+				fmt.Printf("\n%v\n", runtimeErr)
+			}
 			log.Println("Installation Complete:\n" + message)
 			fmt.Println("Installation Complete:\n" + message)
 		}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"sync"
 
 	"controlpanel/shared"
@@ -14,46 +13,6 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
-
-func startJavaUpdateGate(w fyne.Window, initialWindowSize fyne.Size, start func()) {
-	installed, err := shared.InspectJava("jdk-25")
-	needsUpdate := errors.Is(err, shared.ErrJavaNotInstalled)
-	installedVersion := ""
-	if installed != nil {
-		installedVersion = installed.Version
-		meetsMinimum, compareErr := shared.JavaVersionAtLeast(installedVersion, shared.MinimumJavaVersion)
-		if compareErr != nil {
-			log.Printf("Cannot compare installed Java %s with minimum %s: %v",
-				installedVersion, shared.MinimumJavaVersion, compareErr)
-		} else {
-			needsUpdate = !meetsMinimum
-		}
-	} else if err != nil && !needsUpdate {
-		log.Printf("Cannot inspect installed Java: %v", err)
-	}
-	if !needsUpdate {
-		start()
-		return
-	}
-
-	w.Resize(initialWindowSize)
-	w.SetContent(container.NewCenter(widget.NewLabel("Checking required Java runtime...")))
-	w.Show()
-
-	message := fmt.Sprintf(
-		"OWLCMS requires Java %s.\n\nInstalled Java: %s\n\nDownload and install the latest Java 25 now? You may cancel or skip this update.",
-		shared.MinimumJavaVersion, displayJavaVersion(installedVersion))
-	confirm := dialog.NewConfirm("Java Security Update", message, func(update bool) {
-		if !update {
-			start()
-			return
-		}
-		runJavaUpdateDialog(w, start, false)
-	}, w)
-	confirm.SetConfirmText("Update Java")
-	confirm.SetDismissText("Skip")
-	confirm.Show()
-}
 
 func runJavaUpdateFromMenu(w fyne.Window) {
 	runJavaUpdateDialog(w, nil, true)

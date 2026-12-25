@@ -216,10 +216,10 @@ func runCommandLine(invocation replInvocation) error {
 	input := io.Reader(os.Stdin)
 	if invocation.interactive {
 		bufferedInput := bufio.NewReader(os.Stdin)
-		checkJavaAtHeadlessStartup(bufferedInput, true, os.Stdout, os.Stderr)
+		checkRuntimesAtHeadlessStartup(bufferedInput, true, os.Stdout, os.Stderr)
 		input = bufferedInput
 	} else {
-		checkJavaAtHeadlessStartup(nil, false, os.Stdout, os.Stderr)
+		checkRuntimesAtHeadlessStartup(nil, false, os.Stdout, os.Stderr)
 	}
 	return runREPL(invocation, replSession{}, input, os.Stdout, os.Stderr)
 }
@@ -257,7 +257,7 @@ func runGUI() (err error) {
 	w := a.NewWindow(windowTitle)
 	initialWindowSize := fyne.NewSize(950, 600)
 	if !startControlPanelRuntimeGate(a, w, initialWindowSize, func() {
-		startJavaUpdateGate(w, initialWindowSize, func() {
+		startRuntimeGate(w, initialWindowSize, func() {
 			startControlPanelUI(w, a, initialWindowSize)
 		})
 	}) {

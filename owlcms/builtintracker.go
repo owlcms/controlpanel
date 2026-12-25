@@ -115,21 +115,11 @@ func builtinTrackerPort() string {
 	return defaultTrackerConnectionPort
 }
 
-// findOrInstallNode returns the Node.js program of the control panel, downloading it when there is none.
+// findOrInstallNode returns the Node.js program of the control panel, downloading it when there is none that is recent
+// enough.
 func findOrInstallNode(status func(string)) (string, error) {
-	if node, err := shared.FindLocalNodeForVersion("", shared.GetGoos); err == nil {
-		return node, nil
-	}
-	status("Installing Node.js for the built-in tracker...")
-	version, err := shared.FindLatestNodeRelease("")
-	if err != nil {
-		return "", fmt.Errorf("find Node.js release: %w", err)
-	}
-	node, err := shared.DownloadAndInstallNode(version, nil)
-	if err != nil {
-		return "", fmt.Errorf("install Node.js: %w", err)
-	}
-	return node, nil
+	status("Checking Node.js for the built-in tracker...")
+	return shared.EnsureNode(nil)
 }
 
 // startBuiltinTracker starts the tracker contained in the installed version and waits until it answers. It must not run

@@ -293,6 +293,12 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		}
 		log.Println("Extraction completed")
 
+		runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Node: true}, func(text string) {
+			if w != nil {
+				fyne.Do(func() { messageLabel.SetText(text) })
+			}
+		}, nil)
+
 		message := fmt.Sprintf(
 			"Successfully installed Tracker version %s\n\n"+
 				"Location: %s\n\n"+
@@ -305,10 +311,16 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 				HideDownloadables()
 				setTrackerTabMode(w)
 				dialog.ShowInformation("Installation Complete", message, w)
+				if runtimeErr != nil {
+					dialog.ShowError(runtimeErr, w)
+				}
 			})
 		}
 
 		if w == nil {
+			if runtimeErr != nil {
+				fmt.Printf("\n%v\n", runtimeErr)
+			}
 			log.Println("Installation Complete:\n" + message)
 			fmt.Println("Installation Complete:\n" + message)
 		}

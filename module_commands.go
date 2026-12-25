@@ -213,7 +213,7 @@ func executeModuleInstall(cmd moduleCLICommand, out io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(out, "owlcms %s installed at %s\n", result.Version, result.Path)
-		return nil
+		return ensureRuntimesForCommandLine(cmd.Module, out)
 	}
 
 	target, err := tracker.ResolveInstallRelease(cmd.InstallVersion)
@@ -225,7 +225,7 @@ func executeModuleInstall(cmd moduleCLICommand, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "tracker %s installed at %s\n", result.Version, result.Path)
-	return nil
+	return ensureRuntimesForCommandLine(cmd.Module, out)
 }
 
 func executeModuleInstallZip(cmd moduleCLICommand, out io.Writer) error {
@@ -252,7 +252,7 @@ func executeModuleInstallZip(cmd moduleCLICommand, out io.Writer) error {
 			return fmt.Errorf("failed to create release env.properties: %w", err)
 		}
 		fmt.Fprintf(out, "owlcms %s installed from %s at %s\n", finalVersion, zipPath, extractPath)
-		return nil
+		return ensureRuntimesForCommandLine(cmd.Module, out)
 	}
 
 	finalVersion := tracker.GetInstallationDirectoryName(version, tracker.GetInstallDir())
@@ -263,7 +263,17 @@ func executeModuleInstallZip(cmd moduleCLICommand, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "tracker %s installed from %s at %s\n", finalVersion, zipPath, extractPath)
-	return nil
+	return ensureRuntimesForCommandLine(cmd.Module, out)
+}
+
+// ensureRuntimesForCommandLine installs what the module that was just installed needs.
+func ensureRuntimesForCommandLine(module string, out io.Writer) error {
+	needed := shared.Runtimes{Java: module == "owlcms", Node: true}
+	if !needed.Missing().Any() {
+		return nil
+	}
+	defer fmt.Fprintln(out)
+	return shared.EnsureRuntimes(needed, func(text string) { fmt.Fprintf(out, "\r%s", text) }, nil)
 }
 
 func installZipVersion(zipPath, requestedVersion string) (string, error) {

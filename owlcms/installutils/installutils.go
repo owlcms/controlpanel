@@ -188,6 +188,10 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, owlcmsInstallDi
 		// Log when extraction is done
 		log.Println("Extraction completed")
 
+		runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Java: true, Node: true}, func(text string) {
+			fyne.Do(func() { messageLabel.SetText(text) })
+		}, nil)
+
 		// Show success panel with installation details
 		message := fmt.Sprintf(
 			"Successfully installed OWLCMS version %s\n\n"+
@@ -200,6 +204,9 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, owlcmsInstallDi
 			updateExplanation()
 			progressDialog.Hide()
 			dialog.ShowInformation("Installation Complete", message, w)
+			if runtimeErr != nil {
+				dialog.ShowError(runtimeErr, w)
+			}
 			recomputeVersionList(w)
 			checkForNewerVersion()
 		})
