@@ -1004,8 +1004,33 @@ func GetTrackerConnectionEnabledForRelease(releaseVersion string) bool {
 	return GetTrackerConnectionPortForRelease(releaseVersion) != ""
 }
 
-// CheckForUpdates checks for updates to the control panel itself
+// allReleasesLink opens the list of all the control panel releases, including those that are not proposed as updates.
+func allReleasesLink() *widget.Hyperlink {
+	releasesURL, _ := url.Parse(shared.ControlPanelReleasesURL)
+	return widget.NewHyperlink("All releases", releasesURL)
+}
+
+// showUpdateCheckFailed tells a user who asked for updates that the releases could not be read.
+func showUpdateCheckFailed(win fyne.Window) {
+	fyne.Do(func() {
+		content := container.NewVBox(
+			widget.NewLabel(fmt.Sprintf("Could not check for updates. You are currently using version %s.\nCheck the Internet connection, or look at the releases on GitHub.", shared.GetLauncherVersion())),
+			allReleasesLink(),
+		)
+		dialog.ShowCustom("Check for Updates", "Close", content, win)
+	})
+}
+
+// CheckForUpdates checks for updates to the control panel itself.
+// With showConfirmation, the user asked for the check and is always told the result.
 func CheckForUpdates(win fyne.Window, showConfirmation bool) {
+	if !checkForUpdates(win, showConfirmation) && showConfirmation {
+		showUpdateCheckFailed(win)
+	}
+}
+
+// checkForUpdates returns false if the check could not be done
+func checkForUpdates(win fyne.Window, showConfirmation bool) bool {
 	currentVersion := shared.GetLauncherVersion()
 	if len(currentVersion) > 0 && currentVersion[0] == 'v' {
 		currentVersion = currentVersion[1:]
@@ -1016,7 +1041,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 	currentSemver, currentErr := semver.NewVersion(currentVersion)
 	if currentErr != nil {
 		log.Printf("Failed to parse current version string: %v", currentErr)
-		return
+		return false
 	}
 
 	isCurrentPrerelease := currentSemver.Prerelease() != ""
@@ -1034,7 +1059,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 	req, err := http.NewRequest(http.MethodGet, repoURL, nil)
 	if err != nil {
 		log.Printf("Failed to build update request: %v", err)
-		return
+		return false
 	}
 	req.Header.Set("User-Agent", "controlpanel")
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -1042,7 +1067,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("Failed to check for updates: %v", err)
-		return
+		return false
 	}
 	defer resp.Body.Close()
 
@@ -1051,7 +1076,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 		if resp.StatusCode == http.StatusForbidden {
 			log.Printf("GitHub rate limit: limit=%s remaining=%s reset=%s", resp.Header.Get("X-RateLimit-Limit"), resp.Header.Get("X-RateLimit-Remaining"), resp.Header.Get("X-RateLimit-Reset"))
 		}
-		return
+		return false
 	}
 
 	type releaseInfo struct {
@@ -1070,7 +1095,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 		var releases []releaseInfo
 		if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
 			log.Printf("Failed to parse update information: %v", err)
-			return
+			return false
 		}
 
 		for _, release := range releases {
@@ -1107,7 +1132,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 		var release releaseInfo
 		if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
 			log.Printf("Failed to parse update information: %v", err)
-			return
+			return false
 		}
 
 		remoteVersion := release.TagName
@@ -1120,7 +1145,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 		remoteSemver, remoteErr := semver.NewVersion(remoteVersion)
 		if remoteErr != nil {
 			log.Printf("Failed to parse version strings for comparison: %v", remoteErr)
-			return
+			return false
 		}
 
 		latestSemver = remoteSemver
@@ -1138,7 +1163,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 		parsedURL, err := url.Parse(newerRelease.HTMLURL)
 		if err != nil {
 			log.Printf("Failed to parse release URL: %v", err)
-			return
+			return false
 		}
 		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
 		installerLabel, installerURL, found := shared.ControlPanelInstallerLink(newerRelease.TagName, newerRelease.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
@@ -1155,6 +1180,7 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 			releaseNotesLink,
 			widget.NewLabel("You can download the new installer by clicking on the link.\nThen exit this program and install over the current version."),
 			installerLink,
+			allReleasesLink(),
 		)
 		fyne.Do(func() {
 			dialog.ShowCustom("Update Available", "Close", content, win)
@@ -1162,11 +1188,8 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 	} else {
 		log.Println("No updates available - the latest version is installed.")
 		if showConfirmation {
-			releasesURL, _ := url.Parse(shared.ControlPanelReleasesURL)
-			releasesLink := widget.NewHyperlink("GitHub Releases", releasesURL)
 			content := container.NewVBox(
 				widget.NewLabel(fmt.Sprintf("The latest version is installed (%s)", shared.GetLauncherVersion())),
-				releasesLink,
 			)
 			if latestRelease != nil {
 				installerLabel, installerURL, _ := shared.ControlPanelInstallerLink(latestRelease.TagName, latestRelease.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
@@ -1174,9 +1197,11 @@ func CheckForUpdates(win fyne.Window, showConfirmation bool) {
 					content.Add(widget.NewHyperlink(fmt.Sprintf("Latest %s - %s", installerLabel, latestRelease.TagName), parsedInstallerURL))
 				}
 			}
+			content.Add(allReleasesLink())
 			fyne.Do(func() {
 				dialog.ShowCustom("No Updates", "Close", content, win)
 			})
 		}
 	}
+	return true
 }
