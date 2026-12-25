@@ -14,10 +14,11 @@ import (
 const MinimumNodeVersion = "22.0.0"
 
 // Runtimes tells which runtimes a module needs: OWLCMS needs Java and Node.js (for its built-in tracker), Tracker needs
-// Node.js, Firmata needs Java.
+// Node.js, Firmata needs Java, the video modules need FFmpeg.
 type Runtimes struct {
-	Java bool
-	Node bool
+	Java   bool
+	Node   bool
+	FFmpeg bool
 }
 
 // HasInstalledVersion tells whether a module has a version installed in its directory.
@@ -61,12 +62,15 @@ func (needed Runtimes) Missing() Runtimes {
 		_, err := FindLocalNodeForVersion(MinimumNodeVersion, GetGoos)
 		missing.Node = err != nil
 	}
+	if needed.FFmpeg {
+		missing.FFmpeg = ffmpegNeedsInstall()
+	}
 	return missing
 }
 
 // Any tells whether at least one runtime is in the set.
 func (runtimes Runtimes) Any() bool {
-	return runtimes.Java || runtimes.Node
+	return runtimes.Java || runtimes.Node || runtimes.FFmpeg
 }
 
 // Describe lists the runtimes of the set with their minimum versions.
@@ -78,11 +82,39 @@ func (runtimes Runtimes) Describe() string {
 	if runtimes.Node {
 		names = append(names, "Node.js "+MinimumNodeVersion)
 	}
+	if runtimes.FFmpeg {
+		names = append(names, "FFmpeg "+ffmpegReleaseBranch)
+	}
+	if len(names) > 2 {
+		return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
 	return strings.Join(names, " and ")
 }
 
+// RuntimeStage tells what the installation of a runtime is doing. Fraction is the part done, from 0 to 1, or negative
+// when it cannot be measured.
+type RuntimeStage struct {
+	Text     string
+	Fraction float64
+}
+
+// DownloadStage is the first stage of an installation.
+func DownloadStage(name string, downloaded, total int64) RuntimeStage {
+	fraction := 0.0
+	if total > 0 {
+		fraction = float64(downloaded) / float64(total)
+	}
+	return RuntimeStage{Text: fmt.Sprintf("Downloading %s... %.0f%%", name, 100*fraction), Fraction: fraction}
+}
+
+// ExtractStage is the second stage of an installation, which can take much longer than the download.
+func ExtractStage(name string) RuntimeStage {
+	return RuntimeStage{Text: fmt.Sprintf("Extracting %s... (be patient)", name), Fraction: -1}
+}
+
 // EnsureNode returns a Node.js program that is recent enough, downloading the latest LTS release when there is none.
-func EnsureNode(progress ProgressCallback) (string, error) {
+// extracting is called, if not nil, once the download is done and the extraction starts.
+func EnsureNode(progress ProgressCallback, extracting func()) (string, error) {
 	if node, err := FindLocalNodeForVersion(MinimumNodeVersion, GetGoos); err == nil {
 		return node, nil
 	}
@@ -90,7 +122,7 @@ func EnsureNode(progress ProgressCallback) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find Node.js release: %w", err)
 	}
-	node, err := DownloadAndInstallNode(version, progress)
+	node, err := DownloadAndInstallNode(version, progress, extracting)
 	if err != nil {
 		return "", fmt.Errorf("install Node.js: %w", err)
 	}
@@ -99,27 +131,30 @@ func EnsureNode(progress ProgressCallback) (string, error) {
 
 // EnsureRuntimes installs the runtimes that are needed and missing. It does not use the user interface: status receives
 // what is being done, and cancel stops the Java download. It must not run on the UI thread.
-func EnsureRuntimes(needed Runtimes, status func(string), cancel <-chan bool) error {
+func EnsureRuntimes(needed Runtimes, status func(RuntimeStage), cancel <-chan bool) error {
 	missing := needed.Missing()
-	report := func(name string) ProgressCallback {
-		status(fmt.Sprintf("Downloading %s...", name))
-		return func(downloaded, total int64) {
-			if total > 0 {
-				status(fmt.Sprintf("Downloading %s... %.0f%%", name, 100*float64(downloaded)/float64(total)))
-			}
-		}
+	stages := func(name string) (ProgressCallback, func()) {
+		status(DownloadStage(name, 0, 0))
+		return func(downloaded, total int64) { status(DownloadStage(name, downloaded, total)) },
+			func() { status(ExtractStage(name)) }
 	}
 	if missing.Java {
-		progress := report("Java")
+		progress, extracting := stages("Java")
 		if _, err := SerializeJavaUpdate(func() (*JavaUpdateResult, error) {
-			return EnsureMinimumJava(progress, cancel)
+			return EnsureMinimumJava(progress, extracting, cancel)
 		}); err != nil {
 			return fmt.Errorf("install Java: %w", err)
 		}
 	}
 	if missing.Node {
-		if _, err := EnsureNode(report("Node.js")); err != nil {
+		if _, err := EnsureNode(stages("Node.js")); err != nil {
 			return err
+		}
+	}
+	if missing.FFmpeg {
+		progress, extracting := stages("FFmpeg")
+		if _, err := DownloadAndInstallFFmpeg(progress, extracting, cancel); err != nil {
+			return fmt.Errorf("install FFmpeg: %w", err)
 		}
 	}
 	return nil

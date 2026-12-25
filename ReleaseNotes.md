@@ -18,7 +18,8 @@ The control panel is installed once. It will automatically download the correct 
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
 - Updating a separate tracker, or importing from another version, also copies its `plugins` folder.
 - Saving an installed version as ZIP leaves out the git data (`.git`, `.gitmodules`) of plugins copied from a repository.
-- Java and Node.js follow the installed modules: installing OWLCMS brings both, installing Tracker brings Node.js, installing Firmata brings Java. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
+- Java and Node.js follow the installed modules: installing OWLCMS brings both, installing Tracker brings Node.js, installing Firmata brings Java, installing the video modules brings FFmpeg. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
+- Installing Java, Node.js or FFmpeg shows two steps: the download, then the extraction, which can take much longer.
 - Removing a module or one of its versions shows that the removal is in progress.
 - **Check for Updates** always gives a link to all the releases, and tells when the check could not be done.
 

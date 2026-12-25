@@ -516,17 +516,19 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 		}
 
 		doLaunch := func() {
-			log.Printf("Launching version %s\n", version)
-			// Get version-specific Temurin version
-			ver := GetTemurinVersionForRelease(version)
-			if err := shared.CheckAndInstallJava(ver, statusLabel, w, checkJava); err != nil {
-				return
-			}
+			shared.EnsureRuntimesThen(w, shared.Runtimes{Java: true}, func() {
+				log.Printf("Launching version %s\n", version)
+				// Get version-specific Temurin version
+				ver := GetTemurinVersionForRelease(version)
+				if err := shared.CheckAndInstallJava(ver, statusLabel, w, checkJava); err != nil {
+					return
+				}
 
-			if err := launchOwlcms(version, launchButton, stopBtn); err != nil {
-				dialog.ShowError(err, w)
-				return
-			}
+				if err := launchOwlcms(version, launchButton, stopBtn); err != nil {
+					dialog.ShowError(err, w)
+					return
+				}
+			})
 		}
 
 		doLaunch()
@@ -550,13 +552,15 @@ func confirmLaunchFromCheckpoint(w fyne.Window, version, folder, export string, 
 			return
 		}
 		log.Printf("Launching version %s from checkpoints folder %s\n", version, folder)
-		ver := GetTemurinVersionForRelease(version)
-		if err := shared.CheckAndInstallJava(ver, statusLabel, w, checkJava); err != nil {
-			return
-		}
-		if err := launchOwlcmsLoading(version, folder, launchButton, stopBtn); err != nil {
-			dialog.ShowError(err, w)
-		}
+		shared.EnsureRuntimesThen(w, shared.Runtimes{Java: true}, func() {
+			ver := GetTemurinVersionForRelease(version)
+			if err := shared.CheckAndInstallJava(ver, statusLabel, w, checkJava); err != nil {
+				return
+			}
+			if err := launchOwlcmsLoading(version, folder, launchButton, stopBtn); err != nil {
+				dialog.ShowError(err, w)
+			}
+		})
 	}, w)
 }
 

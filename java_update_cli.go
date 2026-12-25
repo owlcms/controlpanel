@@ -15,6 +15,17 @@ import (
 	"controlpanel/shared"
 )
 
+// printRuntimeStage rewrites the same line while downloading, and starts a new one for the extraction.
+func printRuntimeStage(out io.Writer) func(shared.RuntimeStage) {
+	return func(stage shared.RuntimeStage) {
+		if stage.Fraction < 0 {
+			fmt.Fprintf(out, "\n%s", stage.Text)
+			return
+		}
+		fmt.Fprintf(out, "\r%s", stage.Text)
+	}
+}
+
 func checkRuntimesAtHeadlessStartup(in *bufio.Reader, interactive bool, out, errOut io.Writer) {
 	missing := installedModuleRuntimes().Missing()
 	if !missing.Any() {
@@ -39,7 +50,7 @@ func checkRuntimesAtHeadlessStartup(in *bufio.Reader, interactive bool, out, err
 	if answer != "" && answer != "y" && answer != "yes" {
 		return
 	}
-	if err := shared.EnsureRuntimes(missing, func(text string) { fmt.Fprintf(out, "\r%s", text) }, nil); err != nil {
+	if err := shared.EnsureRuntimes(missing, printRuntimeStage(out), nil); err != nil {
 		fmt.Fprintf(errOut, "\nInstallation failed: %v\n", err)
 		return
 	}
@@ -107,13 +118,14 @@ func updateJavaHeadless(latest bool, out io.Writer) (*shared.JavaUpdateResult, e
 			fmt.Fprintf(out, "\rDownloading Java... %.1f%%", float64(downloaded)/float64(total)*100)
 		}
 	}
+	extracting := func() { fmt.Fprintf(out, "\n%s", shared.ExtractStage("Java").Text) }
 	var result *shared.JavaUpdateResult
 	var updateErr error
 	_, err := shared.SerializeJavaUpdate(func() (*shared.JavaUpdateResult, error) {
 		if latest {
-			result, updateErr = shared.UpdateToLatestJava(progress, cancel)
+			result, updateErr = shared.UpdateToLatestJava(progress, extracting, cancel)
 		} else {
-			result, updateErr = shared.EnsureMinimumJava(progress, cancel)
+			result, updateErr = shared.EnsureMinimumJava(progress, extracting, cancel)
 		}
 		return result, updateErr
 	})

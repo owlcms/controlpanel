@@ -119,7 +119,7 @@ func builtinTrackerPort() string {
 // enough.
 func findOrInstallNode(status func(string)) (string, error) {
 	status("Checking Node.js for the built-in tracker...")
-	return shared.EnsureNode(nil)
+	return shared.EnsureNode(nil, func() { status(shared.ExtractStage("Node.js").Text) })
 }
 
 // startBuiltinTracker starts the tracker contained in the installed version and waits until it answers. It must not run

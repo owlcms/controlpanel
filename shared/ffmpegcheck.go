@@ -246,8 +246,8 @@ func verifySHA256(path, expected string) error {
 	return nil
 }
 
-// fetchFFmpegArchive downloads one archive and extracts it under destDir.
-func fetchFFmpegArchive(download ffmpegDownload, destDir string, progress ProgressCallback, cancel <-chan bool) error {
+// downloadFFmpegArchive downloads one archive into destDir and checks its content.
+func downloadFFmpegArchive(download ffmpegDownload, destDir string, progress ProgressCallback, cancel <-chan bool) error {
 	archivePath := filepath.Join(destDir, path.Base(download.url))
 	log.Printf("Downloading FFmpeg from: %s", download.url)
 	if err := DownloadArchive(download.url, archivePath, progress, cancel); err != nil {
@@ -258,7 +258,12 @@ func fetchFFmpegArchive(download ffmpegDownload, destDir string, progress Progre
 			return fmt.Errorf("checking FFmpeg download: %w", err)
 		}
 	}
+	return nil
+}
 
+// extractFFmpegArchive extracts a downloaded archive under destDir and removes it.
+func extractFFmpegArchive(download ffmpegDownload, destDir string) error {
+	archivePath := filepath.Join(destDir, path.Base(download.url))
 	extractDir := filepath.Join(destDir, download.subdir)
 	log.Printf("Extracting FFmpeg to: %s", extractDir)
 	var err error
@@ -350,7 +355,7 @@ func replaceDirectory(newDir, targetDir string) error {
 // DownloadAndInstallFFmpeg downloads FFmpeg, checks its version, and installs it
 // in the shared directory. A copy that is already there is replaced only once the
 // new one is known to work. Returns the path to the installed ffmpeg executable.
-func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), cancel <-chan bool) (string, error) {
+func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), extracting func(), cancel <-chan bool) (string, error) {
 	goos := GetGoos()
 	downloads, err := getFFmpegDownloads(goos, GetGoarch())
 	if err != nil {
@@ -378,7 +383,15 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 				progressCallback(int64(i)*total+downloaded, int64(len(downloads))*total)
 			}
 		}
-		if err := fetchFFmpegArchive(download, stagingDir, progress, cancel); err != nil {
+		if err := downloadFFmpegArchive(download, stagingDir, progress, cancel); err != nil {
+			return "", err
+		}
+	}
+	if extracting != nil {
+		extracting()
+	}
+	for _, download := range downloads {
+		if err := extractFFmpegArchive(download, stagingDir); err != nil {
 			return "", err
 		}
 	}
@@ -414,6 +427,23 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 	return result, nil
 }
 
+// ffmpegNeedsInstall tells whether the control panel has to download its own FFmpeg: it provides one for this
+// platform, and there is no copy that is recent enough.
+func ffmpegNeedsInstall() bool {
+	if _, err := getFFmpegDownloads(GetGoos(), GetGoarch()); err != nil {
+		return false
+	}
+	existing := FindLocalFFmpeg()
+	if existing == "" {
+		return true
+	}
+	if err := checkDownloadedFFmpeg(existing); err != nil {
+		log.Printf("FFmpeg check: %s needs replacing: %v", existing, err)
+		return true
+	}
+	return false
+}
+
 // EnsureFFmpegPrerequisite checks for FFmpeg in the shared directory,
 // downloads it if it is missing or older than the required release, and falls
 // back to the system PATH only when the download is not possible (e.g.
@@ -423,89 +453,16 @@ func DownloadAndInstallFFmpeg(progressCallback func(downloaded, total int64), ca
 // This blocks on a network download and drives a progress dialog, so it must
 // be called from a background goroutine, never from the Fyne main goroutine.
 func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
-	log.Println("FFmpeg check: looking for bundled FFmpeg in shared directory")
-	ffmpegDir := GetSharedFFmpegDir()
-	log.Printf("FFmpeg check: shared directory is %s", ffmpegDir)
-
-	downloads, urlErr := getFFmpegDownloads(GetGoos(), GetGoarch())
-
-	// Already installed in the shared directory?
-	existing := FindLocalFFmpeg()
-	if existing != "" {
-		if urlErr != nil {
-			// We do not provide FFmpeg on this platform, so we set no minimum either.
-			log.Printf("FFmpeg check: already installed at %s — using it", existing)
-			return existing, nil
-		}
-		versionErr := checkDownloadedFFmpeg(existing)
-		if versionErr == nil {
-			log.Printf("FFmpeg check: already installed at %s — using it", existing)
-			return existing, nil
-		}
-		log.Printf("FFmpeg check: %s needs replacing: %v", existing, versionErr)
-	} else {
-		log.Println("FFmpeg check: not found in shared directory")
+	installErr := EnsureRuntimesDialog(w, Runtimes{FFmpeg: true})
+	if installErr != nil {
+		log.Printf("FFmpeg check: download/install failed: %v", installErr)
 	}
-
-	// Try to download our own copy first.
-	if urlErr != nil {
-		// Platform not supported for bundled FFmpeg — fall back to system PATH.
-		log.Printf("FFmpeg check: %v", urlErr)
-		if systemFFmpeg := FindSystemFFmpeg(); systemFFmpeg != "" {
-			log.Printf("FFmpeg check: falling back to system FFmpeg at %s", systemFFmpeg)
-			return systemFFmpeg, nil
-		}
-		log.Println("FFmpeg check: no system FFmpeg found either — giving up")
-		return "", ErrFFmpegNotFound
+	if ffmpegPath := FindFFmpeg(); ffmpegPath != "" {
+		log.Printf("FFmpeg check: using %s", ffmpegPath)
+		return ffmpegPath, nil
 	}
-
-	log.Printf("FFmpeg check: will download bundled FFmpeg from %s", downloads[0].url)
-
-	cancel := make(chan bool)
-	var progressBar *widget.ProgressBar
-	var progressDialog dialog.Dialog
-	fyne.DoAndWait(func() {
-		progressBar = widget.NewProgressBar()
-		progressDialog = dialog.NewCustom("Installing FFmpeg", "Cancel", progressBar, w)
-		progressDialog.SetOnClosed(func() {
-			select {
-			case cancel <- true:
-			default:
-			}
-		})
-		progressDialog.Show()
-		progressBar.SetValue(0.01)
-	})
-
-	path, err := DownloadAndInstallFFmpeg(func(downloaded, total int64) {
-		if total > 0 {
-			progress := float64(downloaded) / float64(total)
-			fyne.Do(func() {
-				progressBar.SetValue(progress)
-			})
-		}
-	}, cancel)
-
-	fyne.DoAndWait(func() {
-		progressBar.SetValue(1.0)
-		progressDialog.Hide()
-	})
-
-	if err != nil {
-		if existing != "" && FindLocalFFmpeg() == existing {
-			log.Printf("FFmpeg check: could not replace FFmpeg (%v) — keeping %s", err, existing)
-			return existing, nil
-		}
-		// Download failed — try system PATH as last resort.
-		log.Printf("FFmpeg check: download/install failed (%v) — trying system FFmpeg as last resort", err)
-		if systemFFmpeg := FindSystemFFmpeg(); systemFFmpeg != "" {
-			log.Printf("FFmpeg check: falling back to system FFmpeg at %s", systemFFmpeg)
-			return systemFFmpeg, nil
-		}
-		log.Println("FFmpeg check: no system FFmpeg found either — giving up")
-		return "", fmt.Errorf("FFmpeg installation failed: %w", err)
+	if installErr != nil {
+		return "", fmt.Errorf("FFmpeg installation failed: %w", installErr)
 	}
-
-	log.Printf("FFmpeg check: successfully installed bundled FFmpeg at %s", path)
-	return path, nil
+	return "", ErrFFmpegNotFound
 }

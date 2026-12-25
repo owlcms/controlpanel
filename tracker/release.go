@@ -1,7 +1,9 @@
 package tracker
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -293,11 +295,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		}
 		log.Println("Extraction completed")
 
-		runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Node: true}, func(text string) {
-			if w != nil {
-				fyne.Do(func() { messageLabel.SetText(text) })
-			}
-		}, nil)
+		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Node: true})
 
 		message := fmt.Sprintf(
 			"Successfully installed Tracker version %s\n\n"+
@@ -311,7 +309,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 				HideDownloadables()
 				setTrackerTabMode(w)
 				dialog.ShowInformation("Installation Complete", message, w)
-				if runtimeErr != nil {
+				if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
 					dialog.ShowError(runtimeErr, w)
 				}
 			})

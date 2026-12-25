@@ -589,7 +589,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 				percentage := float64(downloaded) / float64(total)
 				progressBar.SetValue(percentage)
 			}
-		})
+		}, nil)
 
 		if progressDialog != nil {
 			progressDialog.Hide()

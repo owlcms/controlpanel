@@ -1,6 +1,8 @@
 package installutils
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -188,9 +190,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, owlcmsInstallDi
 		// Log when extraction is done
 		log.Println("Extraction completed")
 
-		runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Java: true, Node: true}, func(text string) {
-			fyne.Do(func() { messageLabel.SetText(text) })
-		}, nil)
+		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true, Node: true})
 
 		// Show success panel with installation details
 		message := fmt.Sprintf(
@@ -204,7 +204,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, owlcmsInstallDi
 			updateExplanation()
 			progressDialog.Hide()
 			dialog.ShowInformation("Installation Complete", message, w)
-			if runtimeErr != nil {
+			if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
 				dialog.ShowError(runtimeErr, w)
 			}
 			recomputeVersionList(w)

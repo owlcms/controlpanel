@@ -397,12 +397,14 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 			return
 		}
 
-		log.Printf("Launching version %s\n", version)
+		shared.EnsureRuntimesThen(w, shared.Runtimes{Node: true}, func() {
+			log.Printf("Launching version %s\n", version)
 
-		if err := launchTracker(version, launchButton, stopBtn); err != nil {
-			dialog.ShowError(err, w)
-			return
-		}
+			if err := launchTracker(version, launchButton, stopBtn); err != nil {
+				dialog.ShowError(err, w)
+				return
+			}
+		})
 	}
 	buttonContainer.Add(container.NewPadded(launchButton))
 }

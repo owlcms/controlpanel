@@ -1,6 +1,8 @@
 package tracker
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -278,9 +280,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 			})
 			log.Println("Extraction completed")
 
-			runtimeErr := shared.EnsureRuntimes(shared.Runtimes{Node: true}, func(text string) {
-				fyne.Do(func() { messageLabel.SetText(text) })
-			}, nil)
+			runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Node: true})
 
 			message := fmt.Sprintf(
 				"Successfully installed Tracker version %s\n\n"+
@@ -294,7 +294,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 				updateExplanation()
 				progressDialog.Hide()
 				dialog.ShowInformation("Installation Complete", message, w)
-				if runtimeErr != nil {
+				if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
 					dialog.ShowError(runtimeErr, w)
 				}
 				recomputeVersionList(w)

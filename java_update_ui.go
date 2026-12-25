@@ -9,9 +9,7 @@ import (
 	"controlpanel/shared"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/widget"
 )
 
 func runJavaUpdateFromMenu(w fyne.Window) {
@@ -19,11 +17,8 @@ func runJavaUpdateFromMenu(w fyne.Window) {
 }
 
 func runJavaUpdateDialog(w fyne.Window, after func(), forceLatest bool) {
-	progress := widget.NewProgressBar()
-	progress.Min = 0
-	progress.Max = 1
-	status := widget.NewLabel("Checking the latest Java release...")
-	progressDialog := dialog.NewCustom("Updating Java", "Cancel", container.NewVBox(status, progress), w)
+	content, show := shared.NewStageProgress("Checking the latest Java release...")
+	progressDialog := dialog.NewCustom("Updating Java", "Cancel", content, w)
 	cancel := make(chan bool)
 	var cancelOnce sync.Once
 	progressDialog.SetOnClosed(func() {
@@ -37,19 +32,18 @@ func runJavaUpdateDialog(w fyne.Window, after func(), forceLatest bool) {
 			if total <= 0 {
 				return
 			}
-			percentage := float64(downloaded) / float64(total)
-			fyne.Do(func() {
-				progress.SetValue(percentage)
-				status.SetText(fmt.Sprintf("Downloading Java 25... %.0f%%", percentage*100))
-			})
+			fyne.Do(func() { show(shared.DownloadStage("Java 25", downloaded, total)) })
+		}
+		extracting := func() {
+			fyne.Do(func() { show(shared.ExtractStage("Java 25")) })
 		}
 		var result *shared.JavaUpdateResult
 		var err error
 		shared.SerializeJavaUpdate(func() (*shared.JavaUpdateResult, error) {
 			if forceLatest {
-				result, err = shared.UpdateToLatestJava(report, cancel)
+				result, err = shared.UpdateToLatestJava(report, extracting, cancel)
 			} else {
-				result, err = shared.EnsureMinimumJava(report, cancel)
+				result, err = shared.EnsureMinimumJava(report, extracting, cancel)
 			}
 			return result, err
 		})

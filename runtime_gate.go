@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"sync"
 
+	"controlpanel/cameras"
 	"controlpanel/firmata"
+	"controlpanel/replays"
 	"controlpanel/shared"
+	"controlpanel/video"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -21,6 +24,9 @@ func installedModuleRuntimes() shared.Runtimes {
 	return shared.Runtimes{
 		Java: owlcmsInstalled || shared.HasInstalledVersion(firmata.GetInstallDir()),
 		Node: owlcmsInstalled || shared.HasInstalledVersion(shared.GetTrackerInstallDir()),
+		FFmpeg: shared.HasInstalledVersion(video.GetInstallDir()) ||
+			shared.HasInstalledVersion(cameras.GetInstallDir()) ||
+			shared.HasInstalledVersion(replays.GetInstallDir()),
 	}
 }
 
@@ -52,8 +58,8 @@ func startRuntimeGate(w fyne.Window, initialWindowSize fyne.Size, start func()) 
 }
 
 func runRuntimeInstallDialog(w fyne.Window, missing shared.Runtimes, after func()) {
-	status := widget.NewLabel("Checking the latest releases...")
-	progressDialog := dialog.NewCustom("Installing Runtimes", "Cancel", container.NewVBox(status, widget.NewProgressBarInfinite()), w)
+	content, show := shared.NewStageProgress("Checking the latest releases...")
+	progressDialog := dialog.NewCustom("Installing Runtimes", "Cancel", content, w)
 	cancel := make(chan bool)
 	var cancelOnce sync.Once
 	var afterOnce sync.Once
@@ -65,8 +71,8 @@ func runRuntimeInstallDialog(w fyne.Window, missing shared.Runtimes, after func(
 	progressDialog.Show()
 
 	go func() {
-		err := shared.EnsureRuntimes(missing, func(text string) {
-			fyne.Do(func() { status.SetText(text) })
+		err := shared.EnsureRuntimes(missing, func(stage shared.RuntimeStage) {
+			fyne.Do(func() { show(stage) })
 		}, cancel)
 		fyne.Do(func() {
 			progressDialog.Hide()

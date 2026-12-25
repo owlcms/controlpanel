@@ -327,7 +327,7 @@ func scanEnvPropertiesForNodeVersions(trackerInstallDir string) ([]string, error
 }
 
 // DownloadAndInstallNode downloads and installs a Node.js version
-func DownloadAndInstallNode(version string, progressCallback func(downloaded, total int64)) (string, error) {
+func DownloadAndInstallNode(version string, progressCallback func(downloaded, total int64), extracting func()) (string, error) {
 	goos := GetGoos()
 	goarch := GetGoarch()
 
@@ -392,6 +392,9 @@ func DownloadAndInstallNode(version string, progressCallback func(downloaded, to
 	log.Printf("Downloaded Node.js to: %s\n", archivePath)
 
 	// Extract the archive
+	if extracting != nil {
+		extracting()
+	}
 	if ext == "zip" {
 		if err := ExtractZip(archivePath, nodeBaseDir, false); err != nil {
 			return "", fmt.Errorf("failed to extract Node.js: %w", err)
@@ -497,7 +500,7 @@ func CleanupObsoleteNodeVersions(statusLabel *widget.Label, w fyne.Window) ([]st
 		}
 
 		// Download the required version
-		_, err = DownloadAndInstallNode(targetVersion, nil)
+		_, err = DownloadAndInstallNode(targetVersion, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("downloading Node.js %s: %w", targetVersion, err)
 		}

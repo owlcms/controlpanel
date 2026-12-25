@@ -1,6 +1,8 @@
 package firmata
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"log"
@@ -783,15 +785,13 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 				"The program files have been extracted to the above directory.",
 			version, extractPath)
 
-		_, runtimeErr := shared.SerializeJavaUpdate(func() (*shared.JavaUpdateResult, error) {
-			return shared.EnsureMinimumJava(progressCallback, cancel)
-		})
+		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true})
 
 		fyne.Do(func() {
 			progressDialog.Hide()
 			dialog.ShowInformation("Installation Complete", message, w)
-			if runtimeErr != nil {
-				dialog.ShowError(fmt.Errorf("install Java: %w", runtimeErr), w)
+			if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
+				dialog.ShowError(runtimeErr, w)
 			}
 			HideDownloadables()
 			setFirmataTabMode(w)

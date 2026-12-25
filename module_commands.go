@@ -273,7 +273,7 @@ func ensureRuntimesForCommandLine(module string, out io.Writer) error {
 		return nil
 	}
 	defer fmt.Fprintln(out)
-	return shared.EnsureRuntimes(needed, func(text string) { fmt.Fprintf(out, "\r%s", text) }, nil)
+	return shared.EnsureRuntimes(needed, printRuntimeStage(out), nil)
 }
 
 func installZipVersion(zipPath, requestedVersion string) (string, error) {

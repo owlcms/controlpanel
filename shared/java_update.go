@@ -87,7 +87,7 @@ func parseJavaVersion(version string) ([4]int, error) {
 	return parsed, nil
 }
 
-func EnsureMinimumJava(progress ProgressCallback, cancel <-chan bool) (*JavaUpdateResult, error) {
+func EnsureMinimumJava(progress ProgressCallback, extracting func(), cancel <-chan bool) (*JavaUpdateResult, error) {
 	installed, err := InspectJava("jdk-25")
 	if err != nil && !errors.Is(err, ErrJavaNotInstalled) {
 		return nil, err
@@ -101,14 +101,14 @@ func EnsureMinimumJava(progress ProgressCallback, cancel <-chan bool) (*JavaUpda
 			return &JavaUpdateResult{Previous: installed.Version, Current: installed.Version}, nil
 		}
 	}
-	return updateJava("jdk-25", MinimumJavaVersion, progress, cancel)
+	return updateJava("jdk-25", MinimumJavaVersion, progress, extracting, cancel)
 }
 
-func UpdateToLatestJava(progress ProgressCallback, cancel <-chan bool) (*JavaUpdateResult, error) {
-	return updateJava("jdk-25", "", progress, cancel)
+func UpdateToLatestJava(progress ProgressCallback, extracting func(), cancel <-chan bool) (*JavaUpdateResult, error) {
+	return updateJava("jdk-25", "", progress, extracting, cancel)
 }
 
-func updateJava(temurinVersion, requiredVersion string, progress ProgressCallback, cancel <-chan bool) (*JavaUpdateResult, error) {
+func updateJava(temurinVersion, requiredVersion string, progress ProgressCallback, extracting func(), cancel <-chan bool) (*JavaUpdateResult, error) {
 	lock := flock.New(filepath.Join(GetRuntimeDir(), "java-update.lock"))
 	locked, err := lock.TryLock()
 	if err != nil {
@@ -202,6 +202,9 @@ func updateJava(temurinVersion, requiredVersion string, progress ProgressCallbac
 	}
 	if err := checkJavaUpdateCancellation(cancel); err != nil {
 		return nil, err
+	}
+	if extracting != nil {
+		extracting()
 	}
 	extracted := filepath.Join(staging, "extracted")
 	if err := EnsureDir0755(extracted); err != nil {

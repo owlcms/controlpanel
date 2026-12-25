@@ -336,6 +336,10 @@ func getMostRecentPrerelease() (string, error) {
 // InstallDefault performs the default install action for the Firmata package.
 // It selects the most recent stable or pre-release version depending on the flag.
 func InstallDefault(w fyne.Window, usePrerelease bool) {
+	shared.EnsureRuntimesThen(w, shared.Runtimes{Java: true}, func() { installDefault(w, usePrerelease) })
+}
+
+func installDefault(w fyne.Window, usePrerelease bool) {
 	// Before installing, ensure Java runtime is available. Delegate to shared helper
 	// which will call the package-local `checkJava` implementation.
 	ver := GetTemurinVersion()

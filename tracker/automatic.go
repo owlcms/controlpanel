@@ -141,7 +141,7 @@ func StartLatestForOwlcms() (*LocalConnection, error) {
 				return nil, fmt.Errorf("find Node.js release: %w", err)
 			}
 		}
-		node, err = shared.DownloadAndInstallNode(version, nil)
+		node, err = shared.DownloadAndInstallNode(version, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("install Node.js: %w", err)
 		}
