@@ -346,18 +346,22 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 				}
 
 				log.Printf("Removing version %s\n", version)
-				if err := RemoveInstalledVersion(version); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to remove owlcms-tracker %s: %w", version, err), w)
-					return
-				}
+				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Tracker %s...", version),
+					func() error { return RemoveInstalledVersion(version) },
+					func(err error) {
+						if err != nil {
+							dialog.ShowError(fmt.Errorf("failed to remove owlcms-tracker %s: %w", version, err), w)
+							return
+						}
 
-				log.Print("Reinitializing version list")
-				recomputeVersionList(w)
+						log.Print("Reinitializing version list")
+						recomputeVersionList(w)
 
-				latestInstalled = findLatestInstalled()
-				log.Printf("latestInstalled: %s\n", latestInstalled)
-				checkForNewerVersion()
-				downloadContainer.Refresh()
+						latestInstalled = findLatestInstalled()
+						log.Printf("latestInstalled: %s\n", latestInstalled)
+						checkForNewerVersion()
+						downloadContainer.Refresh()
+					})
 			},
 			w)
 	}
@@ -629,20 +633,24 @@ func recomputeVersionList(w fyne.Window) {
 }
 
 func uninstallAll() {
+	w := mainWindow
 	dialog.ShowConfirm("Confirm Uninstall", "This will remove all the data and configurations currently stored.\nIf you proceed, this cannot be undone.", func(confirm bool) {
 		if !confirm {
 			return
 		}
-		log.Printf("Removing all owlcms-tracker data from: %s\n", installDir)
-		err := os.RemoveAll(installDir)
-		if err != nil {
-			log.Printf("Failed to remove all data: %v\n", err)
-			dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), mainWindow)
-			return
-		}
-		log.Println("All data removed successfully")
-		dialog.ShowInformation("Success", "All data removed successfully", mainWindow)
-		// Refresh the tab so the uninstalled explanation appears
-		recomputeVersionList(mainWindow)
-	}, mainWindow)
+		log.Printf("Removing all data from: %s\n", installDir)
+		shared.RunWithBusyDialog(w, "Removing Tracker...",
+			func() error { return os.RemoveAll(installDir) },
+			func(err error) {
+				if err != nil {
+					log.Printf("Failed to remove all data: %v\n", err)
+					dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), w)
+					return
+				}
+				log.Println("All data removed successfully")
+				dialog.ShowInformation("Success", "All data removed successfully", w)
+				// Refresh the tab so the uninstalled explanation appears
+				recomputeVersionList(mainWindow)
+			})
+	}, w)
 }

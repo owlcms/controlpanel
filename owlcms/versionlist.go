@@ -469,17 +469,21 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 					return
 				}
 
-				if err := RemoveInstalledVersion(version); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to remove OWLCMS %s: %w", version, err), w)
-					return
-				}
+				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing OWLCMS %s...", version),
+					func() error { return RemoveInstalledVersion(version) },
+					func(err error) {
+						if err != nil {
+							dialog.ShowError(fmt.Errorf("failed to remove OWLCMS %s: %w", version, err), w)
+							return
+						}
 
-				// Recompute the version list
-				recomputeVersionList(w)
+						// Recompute the version list
+						recomputeVersionList(w)
 
-				// Check if a more recent version is available
-				checkForNewerVersion()
-				downloadContainer.Refresh()
+						// Check if a more recent version is available
+						checkForNewerVersion()
+						downloadContainer.Refresh()
+					})
 			},
 			w)
 	}

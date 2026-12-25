@@ -1481,20 +1481,26 @@ func computeVersionScrollHeight(numVersions int) float32 {
 }
 
 func uninstallAll() {
+	w := fyne.CurrentApp().Driver().AllWindows()[0]
 	dialog.ShowConfirm("Confirm Uninstall", "This will remove all the data and configurations currently stored.\nIf you proceed, this cannot be undone. Restarting the program will create new data.", func(confirm bool) {
-		if confirm {
-			err := os.RemoveAll(installDir)
-			if err != nil {
-				log.Printf("Failed to remove all data: %v\n", err)
-				dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), fyne.CurrentApp().Driver().AllWindows()[0])
-			} else {
+		if !confirm {
+			return
+		}
+		log.Printf("Removing all data from: %s\n", installDir)
+		shared.RunWithBusyDialog(w, "Removing OWLCMS...",
+			func() error { return os.RemoveAll(installDir) },
+			func(err error) {
+				if err != nil {
+					log.Printf("Failed to remove all data: %v\n", err)
+					dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), w)
+					return
+				}
 				log.Println("All data removed successfully")
-				dialog.ShowInformation("Success", "All data removed successfully", fyne.CurrentApp().Driver().AllWindows()[0])
+				dialog.ShowInformation("Success", "All data removed successfully", w)
 				// Do not quit the control panel. Refresh the UI so the uninstalled explanation appears.
 				setOwlcmsTabMode(mainWindow)
-			}
-		}
-	}, fyne.CurrentApp().Driver().AllWindows()[0])
+			})
+	}, w)
 }
 
 // HandleSignalCleanup handles cleanup when the application receives a signal

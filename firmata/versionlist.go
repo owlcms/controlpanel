@@ -323,21 +323,24 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 				}
 
 				log.Printf("Removing version %s\n", version)
-				err := os.RemoveAll(filepath.Join(installDir, version))
-				if err != nil {
-					dialog.ShowError(fmt.Errorf("failed to remove owlcms-firmata %s: %w", version, err), w)
-					return
-				}
+				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Firmata %s...", version),
+					func() error { return os.RemoveAll(filepath.Join(installDir, version)) },
+					func(err error) {
+						if err != nil {
+							dialog.ShowError(fmt.Errorf("failed to remove owlcms-firmata %s: %w", version, err), w)
+							return
+						}
 
-				// Recompute the version list
-				log.Print("Reinitializing version list")
-				recomputeVersionList(w)
+						// Recompute the version list
+						log.Print("Reinitializing version list")
+						recomputeVersionList(w)
 
-				// Check if a more recent version is available
-				latestInstalled = findLatestInstalled()
-				log.Printf("latestInstalled: %s\n", latestInstalled)
-				checkForNewerVersion()
-				downloadContainer.Refresh()
+						// Check if a more recent version is available
+						latestInstalled = findLatestInstalled()
+						log.Printf("latestInstalled: %s\n", latestInstalled)
+						checkForNewerVersion()
+						downloadContainer.Refresh()
+					})
 			},
 			w)
 	}

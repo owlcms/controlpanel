@@ -319,12 +319,16 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 					return
 				}
 				versionDir := filepath.Join(installDir, version)
-				if err := os.RemoveAll(versionDir); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to remove version: %w", err), w)
-					return
-				}
-				recomputeVersionList(w)
-				checkForNewerVersion()
+				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Cameras %s...", version),
+					func() error { return os.RemoveAll(versionDir) },
+					func(err error) {
+						if err != nil {
+							dialog.ShowError(fmt.Errorf("failed to remove version: %w", err), w)
+							return
+						}
+						recomputeVersionList(w)
+						checkForNewerVersion()
+					})
 			}, w)
 	}
 	buttonContainer.Add(container.NewPadded(removeButton))
@@ -509,11 +513,15 @@ func uninstallAll() {
 			if !confirm {
 				return
 			}
-			if err := os.RemoveAll(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to remove data: %w", err), mainWindow)
-				return
-			}
-			dialog.ShowInformation("Success", "All video tools data removed", mainWindow)
-			recomputeVersionList(mainWindow)
+			shared.RunWithBusyDialog(mainWindow, "Removing Cameras...",
+				func() error { return os.RemoveAll(installDir) },
+				func(err error) {
+					if err != nil {
+						dialog.ShowError(fmt.Errorf("failed to remove data: %w", err), mainWindow)
+						return
+					}
+					dialog.ShowInformation("Success", "All video tools data removed", mainWindow)
+					recomputeVersionList(mainWindow)
+				})
 		}, mainWindow)
 }
