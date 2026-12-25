@@ -17,6 +17,7 @@ The control panel is installed once. It will automatically download the correct 
   - Update and import copy the plugins added to the built-in tracker.
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
 - Updating a separate tracker, or importing from another version, also copies its `plugins` folder.
+- Saving an installed version as ZIP leaves out the git data (`.git`, `.gitmodules`) of plugins copied from a repository.
 - **Check for Updates** always gives a link to all the releases, and tells when the check could not be done.
 
 ### 3.12.0

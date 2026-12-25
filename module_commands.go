@@ -346,11 +346,7 @@ func executeModuleCreateZip(cmd moduleCLICommand, out io.Writer) error {
 		return fmt.Errorf("creating ZIP output directory: %w", err)
 	}
 
-	if cmd.Module == "owlcms" {
-		if err := owlcmsinstallutils.CreateZipArchive(sourceDir, zipPath, nil); err != nil {
-			return err
-		}
-	} else if err := tracker.CreateZipArchive(sourceDir, zipPath, nil); err != nil {
+	if err := shared.CreateZipArchive(sourceDir, zipPath, nil); err != nil {
 		return err
 	}
 
