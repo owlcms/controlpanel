@@ -3,7 +3,7 @@ package shared
 import "strings"
 
 var (
-	launcherVersion = "3.13.0-SNAPSHOT"
+	launcherVersion = "4.0.0-SNAPSHOT"
 	buildVersion    = "_TAG_"
 )
 

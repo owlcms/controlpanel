@@ -9,7 +9,7 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
-### 3.13.0
+### 4.0.0
 
 - OWLCMS 70 and later contain a tracker, which now starts and stops with OWLCMS. Node.js is installed if needed.
   - New option **Run the built-in tracker if present** in the Default Tracker Connection dialog. Each version can override it in its own Tracker Connection options.
