@@ -51,7 +51,7 @@ env:
 jobs:
   build_mac_amd64:
     if: ${{ inputs.build_mac }}
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_CFLAGS: "-mmacosx-version-min=13.0"
@@ -74,11 +74,6 @@ jobs:
       uses: actions/setup-go@v6
       with:
         go-version: '1.25.5'
-
-    - name: Install gh CLI
-      if: ${{ env.BUILD_MAC == 'true' }}
-      run: |
-        brew install gh
 
     - name: Extract tag
       id: extract_tag
@@ -202,9 +197,10 @@ jobs:
         path: artifacts/*
 
   # Cross-compiled on an Intel runner: GitHub's macOS arm64 runners can be unavailable for hours.
+  # Go back to macos-26 for both macOS builds when they are available; the Intel runners end in 2027.
   build_mac_arm64:
     if: ${{ inputs.build_mac }}
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_CFLAGS: "-mmacosx-version-min=13.0"
