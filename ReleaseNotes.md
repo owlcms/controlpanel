@@ -14,9 +14,10 @@ The control panel is installed once. It will automatically download the correct 
 - OWLCMS 70 and later contain a tracker, which now starts and stops with OWLCMS. Node.js is installed if needed.
   - New option **Run the built-in tracker if present** in the Default Tracker Connection dialog. Each version can override it in its own Tracker Connection options.
   - A separate or remote tracker is connected in addition to the built-in one. If both use the same port, only the built-in tracker is started.
-  - Update and import copy the plugins added to the built-in tracker.
+  - Update and import copy the plugins added to the built-in tracker, and their settings.
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
-- Updating a separate tracker, or importing from another version, also copies its `plugins` folder.
+- Updating a separate tracker, or importing from another version, also copies its plugins and their settings.
+- When a tracker plugin is in both the old and the new version, update and import ask which one to keep. The new version is selected by default; select the old version for a plugin that you modified. The settings, and the templates that you added, are copied from the old version in both cases. The command line asks about each plugin in turn; a batch keeps the new versions.
 - Saving an installed version as ZIP leaves out the git data (`.git`, `.gitmodules`) of plugins copied from a repository.
 - Java and Node.js follow the installed modules: installing OWLCMS brings both, installing Tracker brings Node.js, installing Firmata brings Java, installing the video modules brings FFmpeg. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
 - Installing Java, Node.js or FFmpeg shows two steps: the download, then the extraction, which can take much longer.

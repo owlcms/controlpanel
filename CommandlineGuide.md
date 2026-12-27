@@ -62,9 +62,17 @@ controlpanel owlcms> tracker
 controlpanel tracker> start 8096
 ```
 
+When a tracker plugin is in both the old and the new version, `update` and `import` ask about each such plugin in turn. Answer no only for a plugin that you modified, to keep its old version. The settings, and the templates that you added, are copied from the old version in both cases.
+
+```text
+controlpanel> tracker import 4.0.0 4.1.0
+OBS: use the new version? [Y/n] n
+books: use the new version? [Y/n]
+```
+
 ## Batch Mode
 
-Run the same commands from a file, or use `-` for standard input. A batch stops at its first error and returns a non-zero status.
+Run the same commands from a file, or use `-` for standard input. A batch stops at its first error and returns a non-zero status. Nothing is asked in a batch: `update` and `import` keep the new version of the tracker plugins, with the old settings.
 
 ```bash
 controlpanel --instance records --batch competition.commands

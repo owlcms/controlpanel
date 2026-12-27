@@ -1,6 +1,7 @@
 package owlcms
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -151,7 +152,7 @@ func TestImportCopiesThePluginsOfTheBuiltinTracker(t *testing.T) {
 		writeTestJar(t, filepath.Join(dir, version, "owlcms.jar"), map[string]string{})
 	}
 
-	if _, err := ImportDataAndConfig("70.0.0", "70.1.0"); err != nil {
+	if _, err := ImportDataAndConfig("70.0.0", "70.1.0", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "70.1.0", "tracker", "plugins", "team", "config.js")); err != nil || string(got) != "mine" {
@@ -161,7 +162,18 @@ func TestImportCopiesThePluginsOfTheBuiltinTracker(t *testing.T) {
 		t.Fatalf("the program of the old tracker must not be copied: %v", err)
 	}
 
-	if _, err := ImportDataAndConfig("70.0.0", "69.2.0"); err != nil {
+	// cancelling the choice of the plugins leaves the version as it was
+	writeTestFile(t, filepath.Join(dir, "70.1.0", "tracker", "plugins", "team", "config.js"), "delivered")
+	writeTestFile(t, filepath.Join(dir, "70.0.0", "database", "owlcms.db"), "old")
+	cancel := func([]string) ([]string, error) { return nil, shared.ErrTrackerPluginsCancelled }
+	if _, err := ImportDataAndConfig("70.0.0", "70.1.0", cancel); !errors.Is(err, shared.ErrTrackerPluginsCancelled) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "70.1.0", "database")); !os.IsNotExist(err) {
+		t.Fatalf("nothing must be copied when the import is cancelled: %v", err)
+	}
+
+	if _, err := ImportDataAndConfig("70.0.0", "69.2.0", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "69.2.0", "tracker")); !os.IsNotExist(err) {

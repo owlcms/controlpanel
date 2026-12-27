@@ -110,8 +110,8 @@ func InstallRelease(downloadVersion, installVersion string, downloadProgress, ex
 	return ActionResult{Version: installVersion, Path: extractPath}, nil
 }
 
-// UpdateRelease downloads targetVersion and migrates local data from existingVersion.
-func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extractProgress func(int64, int64)) (ActionResult, error) {
+// UpdateRelease downloads targetVersion and migrates local data from existingVersion. choosePlugins: see copyUserFiles.
+func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extractProgress func(int64, int64), choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
 	existingVersion = strings.TrimSpace(existingVersion)
 	targetVersion = strings.TrimSpace(targetVersion)
 	if existingVersion == "" {
@@ -171,7 +171,7 @@ func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extr
 	}
 
 	result := ActionResult{Version: targetInstallVersion, Path: extractDir}
-	if result.LocalFilesCopied, err = copyUserFiles(currentVersionDir, extractDir); err != nil {
+	if result.LocalFilesCopied, err = copyUserFiles(currentVersionDir, extractDir, choosePlugins); err != nil {
 		return ActionResult{}, err
 	}
 
@@ -180,16 +180,25 @@ func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extr
 }
 
 // copyUserFiles copies what belongs to the user from one version to another: plugins, or local for the versions of Tracker
-// that do not have plugins. Each is copied when it exists. It tells whether there was something to copy.
-func copyUserFiles(sourceDir, destDir string) (bool, error) {
+// that do not have plugins. Each is copied when it exists. It tells whether there was something to copy. choosePlugins
+// selects the plugins for which the version of sourceDir is kept; it is called before anything is copied.
+func copyUserFiles(sourceDir, destDir string, choosePlugins shared.ChooseTrackerPlugins) (bool, error) {
 	copied := false
-	for _, name := range []string{"plugins", "local"} {
-		source := filepath.Join(sourceDir, name)
-		if info, err := os.Stat(source); err != nil || !info.IsDir() {
-			continue
+	source, dest := filepath.Join(sourceDir, "plugins"), filepath.Join(destDir, "plugins")
+	if info, err := os.Stat(source); err == nil && info.IsDir() {
+		keepOld, err := shared.SelectOldTrackerPlugins(source, dest, choosePlugins)
+		if err != nil {
+			return copied, err
 		}
-		if err := copyFiles(source, filepath.Join(destDir, name), true); err != nil {
-			return copied, fmt.Errorf("copying %s from %s: %w", name, sourceDir, err)
+		if err := shared.CopyTrackerPlugins(source, dest, keepOld); err != nil {
+			return copied, fmt.Errorf("copying plugins from %s: %w", sourceDir, err)
+		}
+		copied = true
+	}
+	source, dest = filepath.Join(sourceDir, "local"), filepath.Join(destDir, "local")
+	if info, err := os.Stat(source); err == nil && info.IsDir() {
+		if err := copyFiles(source, dest, true); err != nil {
+			return copied, fmt.Errorf("copying local from %s: %w", sourceDir, err)
 		}
 		copied = true
 	}
@@ -211,12 +220,12 @@ func validateImportCompatibility(sourceVersion, targetVersion, sourceDir, destDi
 	return nil
 }
 
-// ImportDataAndConfig migrates local data/config from sourceVersion to destVersion.
-func ImportDataAndConfig(sourceVersion, destVersion string) (ActionResult, error) {
-	return importDataAndConfig(sourceVersion, destVersion, false)
+// ImportDataAndConfig migrates local data/config from sourceVersion to destVersion. choosePlugins: see copyUserFiles.
+func ImportDataAndConfig(sourceVersion, destVersion string, choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
+	return importDataAndConfig(sourceVersion, destVersion, false, choosePlugins)
 }
 
-func importDataAndConfig(sourceVersion, destVersion string, allowMismatchedCustomBuilds bool) (ActionResult, error) {
+func importDataAndConfig(sourceVersion, destVersion string, allowMismatchedCustomBuilds bool, choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
 	sourceVersion = strings.TrimSpace(sourceVersion)
 	destVersion = strings.TrimSpace(destVersion)
 	sourceDir := filepath.Join(installDir, sourceVersion)
@@ -236,7 +245,7 @@ func importDataAndConfig(sourceVersion, destVersion string, allowMismatchedCusto
 	}
 
 	result := ActionResult{Version: destVersion, Path: destDir}
-	copied, err := copyUserFiles(sourceDir, destDir)
+	copied, err := copyUserFiles(sourceDir, destDir, choosePlugins)
 	if err != nil {
 		return ActionResult{}, err
 	}

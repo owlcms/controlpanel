@@ -146,8 +146,8 @@ func installRelease(downloadVersion, installVersion string, progress shared.Prog
 	return ActionResult{Version: installVersion, Path: extractPath}, nil
 }
 
-// UpdateRelease installs targetVersion and imports data/config from existingVersion.
-func UpdateRelease(existingVersion, targetVersion string, progress shared.ProgressCallback, cancel <-chan bool) (ActionResult, error) {
+// UpdateRelease installs targetVersion and imports data/config from existingVersion. choosePlugins: see ImportDataAndConfig.
+func UpdateRelease(existingVersion, targetVersion string, progress shared.ProgressCallback, cancel <-chan bool, choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
 	existingVersion = strings.TrimSpace(existingVersion)
 	targetVersion = strings.TrimSpace(targetVersion)
 	if existingVersion == "" {
@@ -170,7 +170,7 @@ func UpdateRelease(existingVersion, targetVersion string, progress shared.Progre
 		return ActionResult{}, err
 	}
 
-	result, err := ImportDataAndConfig(existingVersion, installed.Version)
+	result, err := ImportDataAndConfig(existingVersion, installed.Version, choosePlugins)
 	if err != nil {
 		_ = os.RemoveAll(installed.Path)
 		return ActionResult{}, err
@@ -178,8 +178,9 @@ func UpdateRelease(existingVersion, targetVersion string, progress shared.Progre
 	return result, nil
 }
 
-// ImportDataAndConfig migrates local data/config from sourceVersion to destVersion.
-func ImportDataAndConfig(sourceVersion, destVersion string) (ActionResult, error) {
+// ImportDataAndConfig migrates local data/config from sourceVersion to destVersion. choosePlugins selects the plugins of the
+// built-in tracker for which the version of sourceVersion is kept; it is called before anything is copied.
+func ImportDataAndConfig(sourceVersion, destVersion string, choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
 	sourceVersion = strings.TrimSpace(sourceVersion)
 	destVersion = strings.TrimSpace(destVersion)
 	sourceDir := filepath.Join(installDir, sourceVersion)
@@ -193,6 +194,17 @@ func ImportDataAndConfig(sourceVersion, destVersion string) (ActionResult, error
 		return ActionResult{}, fmt.Errorf("destination version %q does not exist: %w", destVersion, err)
 	} else if !info.IsDir() {
 		return ActionResult{}, fmt.Errorf("destination version %q is not a directory", destVersion)
+	}
+
+	sourcePlugins := filepath.Join(sourceDir, builtinTrackerDir, "plugins")
+	destPlugins := filepath.Join(destDir, builtinTrackerDir, "plugins")
+	copyPlugins := hasBuiltinTracker(destVersion)
+	var keepOldPlugins []string
+	if copyPlugins {
+		var err error
+		if keepOldPlugins, err = shared.SelectOldTrackerPlugins(sourcePlugins, destPlugins, choosePlugins); err != nil {
+			return ActionResult{}, err
+		}
 	}
 
 	result := ActionResult{Version: destVersion, Path: destDir}
@@ -215,9 +227,8 @@ func ImportDataAndConfig(sourceVersion, destVersion string) (ActionResult, error
 	}
 
 	// the user's additions to the built-in tracker; everything else in tracker/ comes with the version
-	trackerPlugins := filepath.Join(builtinTrackerDir, "plugins")
-	if info, err := os.Stat(filepath.Join(sourceDir, trackerPlugins)); err == nil && info.IsDir() && hasBuiltinTracker(destVersion) {
-		if err := copyFiles(filepath.Join(sourceDir, trackerPlugins), filepath.Join(destDir, trackerPlugins), true); err != nil {
+	if copyPlugins {
+		if err := shared.CopyTrackerPlugins(sourcePlugins, destPlugins, keepOldPlugins); err != nil {
 			return ActionResult{}, fmt.Errorf("failed to copy the plugins of the built-in tracker: %w", err)
 		}
 	}

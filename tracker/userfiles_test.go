@@ -32,7 +32,7 @@ func TestCopyUserFiles(t *testing.T) {
 			}
 			writeUserFile(t, source, "cache", "flags", "CAN.svg")
 
-			copied, err := copyUserFiles(source, dest)
+			copied, err := copyUserFiles(source, dest, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

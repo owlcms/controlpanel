@@ -381,3 +381,50 @@ func TestREPLModuleHelpIsSeparated(t *testing.T) {
 		}
 	}
 }
+
+func TestImportAsksAboutEachTrackerPlugin(t *testing.T) {
+	for name, tc := range map[string]struct {
+		invocation replInvocation
+		input      string
+		obs, books string
+		wantOutput string
+	}{
+		"one of each":      {replInvocation{interactive: true}, "tracker import 4.0.0 4.1.0\nwhat\nno\n\nexit\n", "old", "new", "books: use the new version? [Y/n] "},
+		"end of the input": {replInvocation{interactive: true}, "tracker import 4.0.0 4.1.0\nn\n", "new", "new", "cancelled"},
+		"batch":            {replInvocation{batchFile: "-"}, "tracker import 4.0.0 4.1.0\ncontext\n", "new", "new", "new version kept with the old settings: OBS, books"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			installDir := t.TempDir()
+			t.Setenv("CONTROLPANEL_INSTALLDIR", t.TempDir())
+			t.Setenv("TRACKER_INSTALLDIR", installDir)
+			tracker.SetInstallDir(installDir)
+			t.Cleanup(resetInstallDirsForTest)
+			plugin := func(version, name string) string {
+				return filepath.Join(installDir, version, "plugins", name, "config.js")
+			}
+			for version, content := range map[string]string{"4.0.0": "old", "4.1.0": "new"} {
+				for _, name := range []string{"OBS", "books"} {
+					if err := os.MkdirAll(filepath.Dir(plugin(version, name)), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(plugin(version, name), []byte(content), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			var output bytes.Buffer
+			if err := runREPL(tc.invocation, replSession{}, strings.NewReader(tc.input), &output, &output); err != nil {
+				t.Fatalf("%v\n%s", err, output.String())
+			}
+			if !strings.Contains(output.String(), tc.wantOutput) {
+				t.Fatalf("%q not in\n%s", tc.wantOutput, output.String())
+			}
+			for name, want := range map[string]string{"OBS": tc.obs, "books": tc.books} {
+				if got, err := os.ReadFile(plugin("4.1.0", name)); err != nil || string(got) != want {
+					t.Errorf("%s: got %q %v, want %q\n%s", name, got, err, want, output.String())
+				}
+			}
+		})
+	}
+}

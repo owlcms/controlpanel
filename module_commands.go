@@ -102,7 +102,7 @@ func installedVersionDirectories(installDir string) []string {
 	return versions
 }
 
-func executeModuleCommand(cmd moduleCLICommand, out io.Writer) error {
+func executeModuleCommand(cmd moduleCLICommand, choosePlugins shared.ChooseTrackerPlugins, out io.Writer) error {
 	switch cmd.Action {
 	case "stop":
 		return stopHeadlessDaemons(cmd.Module == "owlcms", cmd.Module == "tracker")
@@ -117,13 +117,13 @@ func executeModuleCommand(cmd moduleCLICommand, out io.Writer) error {
 	case "create-zip":
 		return executeModuleCreateZip(cmd, out)
 	case "update":
-		return executeModuleUpdate(cmd, out)
+		return executeModuleUpdate(cmd, choosePlugins, out)
 	case "rename":
 		return executeModuleRename(cmd, out)
 	case "duplicate":
 		return executeModuleDuplicate(cmd, out)
 	case "import":
-		return executeModuleImport(cmd, out)
+		return executeModuleImport(cmd, choosePlugins, out)
 	case "remove":
 		return executeModuleRemove(cmd, out)
 	default:
@@ -404,7 +404,53 @@ func copyFilePath(src, dst string) error {
 	return err
 }
 
-func executeModuleUpdate(cmd moduleCLICommand, out io.Writer) error {
+// keepNewTrackerPlugins answers for a batch, where there is nobody to ask: the new version of the plugins is kept.
+func keepNewTrackerPlugins(out io.Writer) shared.ChooseTrackerPlugins {
+	return func(plugins []string) ([]string, error) {
+		fmt.Fprintf(out, "tracker plugins present in both versions, new version kept with the old settings: %s\n", strings.Join(plugins, ", "))
+		return nil, nil
+	}
+}
+
+// askTrackerPlugins asks about each plugin in turn on the command line. readLine returns false at the end of the input,
+// which cancels the command.
+func askTrackerPlugins(readLine func() (string, bool), out io.Writer) shared.ChooseTrackerPlugins {
+	return func(plugins []string) ([]string, error) {
+		fmt.Fprintln(out, "These tracker plugins are in both versions. Answer no only for a plugin that you modified, to keep its old version.")
+		fmt.Fprintln(out, "The settings and files of the old version, and the templates that you added, are always copied.")
+		var keepOld []string
+		for _, plugin := range plugins {
+			keepNew, err := askYes(readLine, out, fmt.Sprintf("%s: use the new version?", plugin))
+			if err != nil {
+				return nil, err
+			}
+			if !keepNew {
+				keepOld = append(keepOld, plugin)
+			}
+		}
+		return keepOld, nil
+	}
+}
+
+// askYes repeats a yes/no question until it is answered; an empty answer is yes.
+func askYes(readLine func() (string, bool), out io.Writer, question string) (bool, error) {
+	for {
+		fmt.Fprintf(out, "%s [Y/n] ", question)
+		answer, ok := readLine()
+		if !ok {
+			fmt.Fprintln(out)
+			return false, shared.ErrTrackerPluginsCancelled
+		}
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "", "y", "yes":
+			return true, nil
+		case "n", "no":
+			return false, nil
+		}
+	}
+}
+
+func executeModuleUpdate(cmd moduleCLICommand, choosePlugins shared.ChooseTrackerPlugins, out io.Writer) error {
 	fromVersion, err := resolveLocalModuleVersion(cmd.Module, cmd.Version)
 	if err != nil {
 		return err
@@ -414,7 +460,7 @@ func executeModuleUpdate(cmd moduleCLICommand, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		result, err := owlcms.UpdateRelease(fromVersion, target, nil, nil)
+		result, err := owlcms.UpdateRelease(fromVersion, target, nil, nil, choosePlugins)
 		if err != nil {
 			return err
 		}
@@ -426,7 +472,7 @@ func executeModuleUpdate(cmd moduleCLICommand, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	result, err := tracker.UpdateRelease(fromVersion, target, nil, nil)
+	result, err := tracker.UpdateRelease(fromVersion, target, nil, nil, choosePlugins)
 	if err != nil {
 		return err
 	}
@@ -471,7 +517,7 @@ func executeModuleDuplicate(cmd moduleCLICommand, out io.Writer) error {
 	return nil
 }
 
-func executeModuleImport(cmd moduleCLICommand, out io.Writer) error {
+func executeModuleImport(cmd moduleCLICommand, choosePlugins shared.ChooseTrackerPlugins, out io.Writer) error {
 	if strings.TrimSpace(cmd.FromVersion) == "" || strings.TrimSpace(cmd.ToVersion) == "" {
 		return fmt.Errorf("import requires source and target versions")
 	}
@@ -484,10 +530,10 @@ func executeModuleImport(cmd moduleCLICommand, out io.Writer) error {
 		return err
 	}
 	if cmd.Module == "owlcms" {
-		if _, err := owlcms.ImportDataAndConfig(fromVersion, toVersion); err != nil {
+		if _, err := owlcms.ImportDataAndConfig(fromVersion, toVersion, choosePlugins); err != nil {
 			return err
 		}
-	} else if _, err := tracker.ImportDataAndConfig(fromVersion, toVersion); err != nil {
+	} else if _, err := tracker.ImportDataAndConfig(fromVersion, toVersion, choosePlugins); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s data/config imported from %s to %s\n", cmd.Module, fromVersion, toVersion)

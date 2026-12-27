@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"io"
@@ -218,12 +219,20 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 				}
 
 				performImport := func(allowMismatchedCustomBuilds bool) {
-					if _, err := importDataAndConfig(sourceVersion, version, allowMismatchedCustomBuilds); err != nil {
-						dialog.ShowError(fmt.Errorf("failed to import data and config: %w", err), w)
-						return
-					}
-
-					dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version), w)
+					choosePlugins := shared.AskTrackerPlugins(w, sourceVersion, version)
+					go func() {
+						_, err := importDataAndConfig(sourceVersion, version, allowMismatchedCustomBuilds, choosePlugins)
+						fyne.Do(func() {
+							if errors.Is(err, shared.ErrTrackerPluginsCancelled) {
+								return
+							}
+							if err != nil {
+								dialog.ShowError(fmt.Errorf("failed to import data and config: %w", err), w)
+								return
+							}
+							dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version), w)
+						})
+					}()
 				}
 
 				sourcePlugins, sourceIsCustom := readCustomBuildPlugins(sourceDir)
@@ -443,7 +452,11 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 			}
 		}
 
-		actionResult, actionErr := UpdateRelease(existingVersion, targetVersion, downloadProgress, extractProgress)
+		var choosePlugins shared.ChooseTrackerPlugins
+		if w != nil {
+			choosePlugins = shared.AskTrackerPlugins(w, existingVersion, targetVersion)
+		}
+		actionResult, actionErr := UpdateRelease(existingVersion, targetVersion, downloadProgress, extractProgress, choosePlugins)
 		if w == nil {
 			if actionErr != nil {
 				log.Printf("Error: %v", actionErr)
@@ -456,6 +469,9 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 
 		fyne.Do(func() {
 			actionProgressDialog.Hide()
+			if errors.Is(actionErr, shared.ErrTrackerPluginsCancelled) {
+				return
+			}
 			if actionErr != nil {
 				dialog.ShowError(actionErr, w)
 				return

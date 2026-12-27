@@ -23,6 +23,8 @@ type replInvocation struct {
 // prepended to commands which do not start with a global command or a module name.
 type replSession struct {
 	module string
+	// readLine reads an answer from the user; nil in a batch, where the next line is the next command.
+	readLine func() (string, bool)
 }
 
 func parseREPLInvocation(args []string) (replInvocation, bool, error) {
@@ -71,6 +73,12 @@ func runREPL(invocation replInvocation, session replSession, in io.Reader, out, 
 
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 1024), 1024*1024)
+	if invocation.interactive {
+		session.readLine = func() (string, bool) {
+			ok := scanner.Scan()
+			return scanner.Text(), ok
+		}
+	}
 	lineNumber := 0
 	for {
 		if invocation.interactive {
@@ -110,6 +118,13 @@ func (session replSession) prompt() string {
 		name += " " + session.module
 	}
 	return name + "> "
+}
+
+func (session replSession) choosePlugins(out io.Writer) shared.ChooseTrackerPlugins {
+	if session.readLine == nil {
+		return keepNewTrackerPlugins(out)
+	}
+	return askTrackerPlugins(session.readLine, out)
 }
 
 func executeREPLLine(line string, session *replSession, out io.Writer) (bool, error) {
@@ -155,7 +170,7 @@ func executeREPLLine(line string, session *replSession, out io.Writer) (bool, er
 		writeREPLContext(out)
 		return false, nil
 	case "owlcms", "tracker":
-		return false, executeREPLModule(args[0], args[1:], out)
+		return false, executeREPLModule(args[0], args[1:], session.choosePlugins(out), out)
 	case "secret":
 		return false, executeREPLSecret(args[1:], out)
 	case "java":
@@ -301,7 +316,7 @@ func writeREPLTrackerHelp(out io.Writer) {
 	fmt.Fprintln(out, "  tracker default new-versions on|off")
 }
 
-func executeREPLModule(module string, args []string, out io.Writer) error {
+func executeREPLModule(module string, args []string, choosePlugins shared.ChooseTrackerPlugins, out io.Writer) error {
 	module = strings.ToLower(module)
 	if len(args) == 0 {
 		return fmt.Errorf("%s requires an action", module)
@@ -352,7 +367,7 @@ func executeREPLModule(module string, args []string, out io.Writer) error {
 		}
 	}
 
-	err = executeModuleCommand(cmd, out)
+	err = executeModuleCommand(cmd, choosePlugins, out)
 	if err == nil {
 		if replCommandChangesVersions(cmd.Action) {
 			writeREPLAvailableVersions(out, module, installedVersionDirectories(moduleInstallDir(module)))

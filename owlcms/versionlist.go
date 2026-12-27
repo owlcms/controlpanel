@@ -319,11 +319,15 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 							return
 						}
 
+						choosePlugins := shared.AskTrackerPlugins(w, sourceVersion, version)
 						var runImport func()
 						runImport = func() {
 							go func() {
-								res, err := ImportDataAndConfig(sourceVersion, version)
+								res, err := ImportDataAndConfig(sourceVersion, version, choosePlugins)
 								fyne.Do(func() {
+									if errors.Is(err, shared.ErrTrackerPluginsCancelled) {
+										return
+									}
 									if err != nil {
 										if showFileInUseRecovery(err, w, runImport) {
 											return
@@ -568,9 +572,13 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 	}
 
 	go func() {
-		actionResult, actionErr := UpdateRelease(existingVersion, targetVersion, actionProgressCallback, actionCancel)
+		actionResult, actionErr := UpdateRelease(existingVersion, targetVersion, actionProgressCallback, actionCancel,
+			shared.AskTrackerPlugins(w, existingVersion, targetVersion))
 		fyne.Do(func() {
 			actionProgressDialog.Hide()
+			if errors.Is(actionErr, shared.ErrTrackerPluginsCancelled) {
+				return
+			}
 			if actionErr != nil {
 				if showFileInUseRecovery(actionErr, w, func() {
 					updateVersion(existingVersion, targetVersion, w)
