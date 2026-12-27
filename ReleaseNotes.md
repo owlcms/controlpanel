@@ -21,7 +21,10 @@ The control panel is installed once. It will automatically download the correct 
 - Java and Node.js follow the installed modules: installing OWLCMS brings both, installing Tracker brings Node.js, installing Firmata brings Java, installing the video modules brings FFmpeg. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
 - Installing Java, Node.js or FFmpeg shows two steps: the download, then the extraction, which can take much longer.
 - Removing a module or one of its versions shows that the removal is in progress.
-- **Check for Updates** always gives a link to all the releases, and tells when the check could not be done.
+- **Check for Updates** always gives a link to all the releases, and tells when the check could not be done. It shows both a newer release and a newer prerelease when both apply.
+- Each module tab announces a newer release and a newer prerelease on separate lines, each with a link to the list of releases. Prereleases are announced as long as one is installed, and alphas as long as an alpha is installed.
+- The **Update** button was missing on a prerelease version when the latest release was also installed, and the reverse. It no longer proposes an alpha to a beta or release candidate.
+- The window opens wider.
 
 ### 3.12.0
 
