@@ -201,9 +201,10 @@ jobs:
         name: build_mac_artifacts
         path: artifacts/*
 
+  # Cross-compiled on an Intel runner: GitHub's macOS arm64 runners can be unavailable for hours.
   build_mac_arm64:
     if: ${{ inputs.build_mac }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_CFLAGS: "-mmacosx-version-min=13.0"
@@ -254,6 +255,7 @@ jobs:
         export CGO_ENABLED=1
         mkdir -p build
         go build -o build/owlcms .
+        lipo build/owlcms -verify_arch arm64
 
     - name: Package for macOS arm64
       if: ${{ env.BUILD_MAC == 'true' }}
@@ -310,6 +312,15 @@ jobs:
       run: |
         codesign --force --timestamp \
           --sign "$APPLE_SIGNING_IDENTITY" artifacts/macOS_OWLCMS.dmg
+
+    # Intel runners drop stapler's HTTP/3 (UDP 443) connection to api.apple-cloudkit.com.
+    # Blocking UDP 443 forces a fallback to HTTPS over TCP, which works.
+    # Remove once https://github.com/actions/runner-images/issues/14924 is resolved.
+    - name: Work around stapling issue (actions/runner-images#14924)
+      if: ${{ env.BUILD_MAC == 'true' && inputs.notarize }}
+      run: |
+        echo "block return out quick proto udp from any to any port 443" | sudo pfctl -f -
+        sudo pfctl -E
 
     - name: Notarize and staple macOS arm64 DMG
       if: ${{ env.BUILD_MAC == 'true' && inputs.notarize }}
