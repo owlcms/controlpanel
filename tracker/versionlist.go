@@ -95,41 +95,6 @@ func shouldShowOwlcmsVersionWarning() bool {
 	return false
 }
 
-func findLatestStableInstalledVersion() string {
-	var latestStable *semver.Version
-	for _, dir := range getAllInstalledVersions() {
-		version, _ := shared.ParseVersionWithBuild(dir)
-		v, err := semver.NewVersion(version)
-		if err == nil && !containsPreReleaseTag(version) {
-			if latestStable == nil || v.GreaterThan(latestStable) {
-				latestStable = v
-			}
-		}
-	}
-	if latestStable != nil {
-		return latestStable.String()
-	}
-	return ""
-}
-
-func findLatestPrereleaseInstalledVersion() string {
-	var versions []*semver.Version
-	for _, dir := range getAllInstalledVersions() {
-		version, _ := shared.ParseVersionWithBuild(dir)
-		v, err := semver.NewVersion(version)
-		if err == nil && v.Prerelease() != "" {
-			versions = append(versions, v)
-		}
-	}
-
-	if len(versions) == 0 {
-		return ""
-	}
-
-	sort.Sort(sort.Reverse(semver.Collection(versions)))
-	return versions[0].String()
-}
-
 func createVersionList(w fyne.Window, stopBtn *widget.Button) *widget.List {
 	versions := getAllInstalledVersions()
 
@@ -302,35 +267,21 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 }
 
 func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	updateButton := widget.NewButton("Update", nil)
-	var mostRecent string
-	var err error
-	showUpdate := false
-
-	latestStable, stableErr := getMostRecentStableRelease()
-	latestPrerelease, preErr := getMostRecentPrerelease()
-	latestStableInstalled := findLatestStableInstalledVersion()
-	latestPrereleaseInstalled := findLatestPrereleaseInstalledVersion()
-
-	if (!containsPreReleaseTag(latestStableInstalled) && stableErr == nil && latestStableInstalled == latestStable) ||
-		(containsPreReleaseTag(latestPrereleaseInstalled) && preErr == nil && latestPrereleaseInstalled == latestPrerelease) {
+	// Only the installed versions that could be an update of this one matter: having the
+	// latest stable release installed must not hide the update of a prerelease, and vice versa.
+	mostRecent, err := shared.GetMostRecentUpdate(version, allReleases)
+	if err != nil {
+		log.Printf("no update for %s: %v", version, err)
+		return
+	}
+	latestInstalled, _ := shared.GetMostRecentUpdate(version, getAllInstalledVersions())
+	if latestInstalledBase, _ := shared.ParseVersionWithBuild(latestInstalled); latestInstalledBase == mostRecent {
+		// there is no point in updating since the most recent version is already installed
 		return
 	}
 
-	if !containsPreReleaseTag(version) {
-		mostRecent, err = getMostRecentStableRelease()
-		if err == nil {
-			showUpdate = adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w)
-		}
-	} else {
-		mostRecent, err = getMostRecentPrerelease()
-		if err == nil {
-			showUpdate = adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w)
-		} else {
-			log.Printf("failed to get most recent prerelease: %v", err)
-		}
-	}
-	if showUpdate {
+	updateButton := widget.NewButton("Update", nil)
+	if adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w) {
 		buttonContainer.Add(container.NewPadded(updateButton))
 	}
 }

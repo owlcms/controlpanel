@@ -82,38 +82,6 @@ func findLatestInstalled() string {
 	return versions[0].String()
 }
 
-func findLatestStableInstalledVersion() string {
-	var latest *semver.Version
-	for _, dir := range getAllInstalledVersions() {
-		v, err := semver.NewVersion(dir)
-		if err == nil && !containsPreReleaseTag(dir) {
-			if latest == nil || v.GreaterThan(latest) {
-				latest = v
-			}
-		}
-	}
-	if latest != nil {
-		return latest.String()
-	}
-	return ""
-}
-
-func findLatestPrereleaseInstalledVersion() string {
-	var latest *semver.Version
-	for _, dir := range getAllInstalledVersions() {
-		v, err := semver.NewVersion(dir)
-		if err == nil && containsPreReleaseTag(dir) {
-			if latest == nil || v.GreaterThan(latest) {
-				latest = v
-			}
-		}
-	}
-	if latest != nil {
-		return latest.String()
-	}
-	return ""
-}
-
 func createVersionList(w fyne.Window) *widget.List {
 	versions := getAllInstalledVersions()
 
@@ -241,30 +209,19 @@ func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Cont
 }
 
 func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	updateButton := widget.NewButton("Update", nil)
-
-	latestStable, stableErr := getMostRecentStableRelease()
-	latestPrerelease, preErr := getMostRecentPrerelease()
-	latestStableInstalled := findLatestStableInstalledVersion()
-	latestPrereleaseInstalled := findLatestPrereleaseInstalledVersion()
-
-	if (!containsPreReleaseTag(latestStableInstalled) && stableErr == nil && latestStableInstalled == latestStable) ||
-		(containsPreReleaseTag(latestPrereleaseInstalled) && preErr == nil && latestPrereleaseInstalled == latestPrerelease) {
-		return
-	}
-
-	var mostRecent string
-	var err error
-	if !containsPreReleaseTag(version) {
-		mostRecent, err = getMostRecentStableRelease()
-	} else {
-		mostRecent, err = getMostRecentPrerelease()
-	}
+	// Only the installed versions that could be an update of this one matter: having the
+	// latest stable release installed must not hide the update of a prerelease, and vice versa.
+	mostRecent, err := shared.GetMostRecentUpdate(version, allReleases)
 	if err != nil {
-		log.Printf("failed to get most recent release: %v", err)
+		log.Printf("no update for %s: %v", version, err)
+		return
+	}
+	if latestInstalled, _ := shared.GetMostRecentUpdate(version, getAllInstalledVersions()); latestInstalled == mostRecent {
+		// there is no point in updating since the most recent version is already installed
 		return
 	}
 
+	updateButton := widget.NewButton("Update", nil)
 	if shared.CompareVersions(mostRecent, version) {
 		updateButton.SetText(fmt.Sprintf("Update to %s", mostRecent))
 		updateButton.OnTapped = func() {

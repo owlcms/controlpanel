@@ -799,91 +799,68 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 	}()
 }
 
+// confirmInstallAdditionalVersion asks before installing an announced version next to the current ones.
+func confirmInstallAdditionalVersion(release string) {
+	version := shared.ExtractSemver(release)
+	dialog.ShowConfirm(
+		"Confirm Download",
+		fmt.Sprintf("Do you want to download and install owlcms-firmata version %s?", version),
+		func(ok bool) {
+			if ok {
+				downloadAndInstallVersion(version, mainWindow)
+			}
+		},
+		mainWindow,
+	)
+}
+
 func checkForNewerVersion() {
 	latestInstalled = findLatestInstalled()
 	updateExplanation()
 
 	if latestInstalled != "" {
-		latestInstalledVersion, err := shared.NewVersionForComparison(latestInstalled)
-		if err == nil {
-			log.Printf("Latest installed version: %s\n", latestInstalled)
+		log.Printf("Latest installed version: %s\n", latestInstalled)
 
-			// Check for newer versions (both stable and prerelease)
-			for _, release := range allReleases {
-				releaseVersion, err := shared.NewVersionForComparison(release)
-				if err == nil && releaseVersion.GreaterThan(latestInstalledVersion) {
-					log.Printf("Found newer version: %s\n", release)
-					releaseURL := fmt.Sprintf("https://github.com/owlcms/firmata/releases/tag/%s", releaseVersion)
-					versionToInstall := shared.ExtractSemver(release)
-
-					var versionType string
-					if !shared.ShouldProposeUpdate(latestInstalled, release) {
-						continue
-					}
-					if containsPreReleaseTag(release) {
-						versionType = "prerelease"
-					} else {
-						versionType = "stable"
-					}
-
-					// Create hyperlinks for Release Notes and install option
-					parsedURL, _ := url.Parse(releaseURL)
-					releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-					// Ensure hyperlink visible for prerelease/stable announcement
-					releaseNotesLink.Show()
-					installLink := widget.NewHyperlink("Install as additional version", nil)
-					installLink.OnTapped = func() {
-						if versionToInstall == "" {
-							return
-						}
-						dialog.ShowConfirm(
-							"Confirm Download",
-							fmt.Sprintf("Do you want to download and install owlcms-firmata version %s?", versionToInstall),
-							func(ok bool) {
-								if !ok {
-									return
-								}
-								downloadAndInstallVersion(versionToInstall, mainWindow)
-							},
-							mainWindow,
-						)
-					}
-
-					messageBox := shared.CreateUpdateNotification(versionType, releaseVersion.String(), installLink, releaseNotesLink)
-					updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
-					updateTitleContainer.Refresh()
-					updateTitleContainer.Show()
-					return
-				}
-			}
-
-			// If we get here, no newer version was found
-			releaseURL := fmt.Sprintf("https://github.com/owlcms/firmata/releases/tag/%s", latestInstalled)
-			parsedURL, _ := url.Parse(releaseURL)
-			releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-			// Ensure hyperlink visible for installed prerelease/stable
-			releaseNotesLink.Show()
-			// Log what we think is installed for debugging
-			log.Printf("Firmata:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
-			messageBox := container.NewHBox(
-				widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
-					if containsPreReleaseTag(latestInstalled) {
-						return "prerelease"
-					}
-					return "stable"
-				}(), latestInstalled)),
-				releaseNotesLink,
-			)
+		if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
+			messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+				func(version string) string { return "https://github.com/owlcms/firmata/releases/tag/" + version },
+				confirmInstallAdditionalVersion,
+				func(string) *widget.Hyperlink {
+					return shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/firmata/releases")
+				})
 			updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 			updateTitleContainer.Refresh()
 			updateTitleContainer.Show()
-			downloadButtonTitle.Show()
-			if releaseDropdown != nil {
-				releaseDropdown.Hide()
-			}
-			if downloadContainer != nil {
-				downloadContainer.Refresh()
-			}
+			return
+		}
+
+		// If we get here, no newer version was found
+		releaseURL := fmt.Sprintf("https://github.com/owlcms/firmata/releases/tag/%s", latestInstalled)
+		parsedURL, _ := url.Parse(releaseURL)
+		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
+		// Ensure hyperlink visible for installed prerelease/stable
+		releaseNotesLink.Show()
+		// Log what we think is installed for debugging
+		log.Printf("Firmata:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
+		messageBox := container.NewHBox(
+			widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
+				if containsPreReleaseTag(latestInstalled) {
+					return "prerelease"
+				}
+				return "stable"
+			}(), latestInstalled)),
+			releaseNotesLink,
+			shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/firmata/releases"),
+		)
+		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
+		updateTitleContainer.Refresh()
+		updateTitleContainer.Show()
+		downloadButtonTitle.Show()
+		if releaseDropdown != nil {
+			releaseDropdown.Hide()
+		}
+		if downloadContainer != nil {
+			downloadContainer.Refresh()
 		}
 	} else {
 		messageBox := container.NewHBox(

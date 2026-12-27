@@ -255,7 +255,7 @@ func runGUI() (err error) {
 	a := app.NewWithID(appID)
 	a.Settings().SetTheme(newMyTheme())
 	w := a.NewWindow(windowTitle)
-	initialWindowSize := fyne.NewSize(950, 600)
+	initialWindowSize := fyne.NewSize(1000, 600)
 	if !startControlPanelRuntimeGate(a, w, initialWindowSize, func() {
 		startRuntimeGate(w, initialWindowSize, func() {
 			startControlPanelUI(w, a, initialWindowSize)

@@ -1,6 +1,9 @@
 package shared
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestShouldProposeUpdate(t *testing.T) {
 	cases := []struct {
@@ -40,6 +43,49 @@ func TestIsAlpha(t *testing.T) {
 	for _, v := range []string{"69.0.0", "69.0.0-beta01", "69.0.0-rc01", "69.0.0-SNAPSHOT"} {
 		if IsAlpha(v) {
 			t.Errorf("IsAlpha(%q) = true, want false", v)
+		}
+	}
+}
+
+func TestGetMostRecentUpdate(t *testing.T) {
+	releases := []string{"71.0.0-alpha01", "70.0.0-beta01", "70.0.0-alpha02", "69.2.0", "69.1.0"}
+	cases := []struct {
+		version string
+		want    string
+	}{
+		{"69.1.0", "69.2.0"},
+		{"69.2.0-rc01", "70.0.0-beta01"},
+		{"70.0.0-beta01", "70.0.0-beta01"},
+		{"70.0.0-alpha01", "71.0.0-alpha01"},
+	}
+	for _, c := range cases {
+		if got, err := GetMostRecentUpdate(c.version, releases); err != nil || got != c.want {
+			t.Errorf("GetMostRecentUpdate(%q) = %q, %v, want %q", c.version, got, err, c.want)
+		}
+	}
+	if got, err := GetMostRecentUpdate("70.0.0-beta01", []string{"71.0.0-alpha01", "69.2.0"}); err == nil {
+		t.Errorf("GetMostRecentUpdate proposed %q to a beta when only an alpha is newer", got)
+	}
+}
+
+func TestSelectUpdates(t *testing.T) {
+	available := []string{"71.0.0-alpha01", "70.0.0-beta01", "70.0.0-alpha01", "69.2.0", "69.1.0"}
+	cases := []struct {
+		name      string
+		installed []string
+		want      []string
+	}{
+		{"older release and older prerelease", []string{"69.1.0", "70.0.0-alpha01"}, []string{"69.2.0", "71.0.0-alpha01"}},
+		{"any prerelease keeps prereleases announced", []string{"69.2.0", "69.1.0-rc01"}, []string{"70.0.0-beta01"}},
+		{"no prerelease once they are all removed", []string{"69.2.0"}, nil},
+		{"only releases installed", []string{"69.1.0"}, []string{"69.2.0"}},
+		{"beta is not told about alphas", []string{"69.2.0", "70.0.0-beta01"}, nil},
+		{"any alpha keeps alphas announced", []string{"70.0.0-beta01", "69.0.0-alpha01", "69.2.0"}, []string{"71.0.0-alpha01"}},
+		{"nothing installed", nil, nil},
+	}
+	for _, c := range cases {
+		if got := SelectUpdates(c.installed, available); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: SelectUpdates(%v) = %v, want %v", c.name, c.installed, got, c.want)
 		}
 	}
 }

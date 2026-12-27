@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -353,41 +352,13 @@ func checkForNewerVersion() {
 		return
 	}
 
-	latestInstalledVersion, err := shared.NewVersionForComparison(latestInstalled)
-	if err != nil {
-		return
-	}
-
 	log.Printf("Video - Latest installed: %s", latestInstalled)
 
-	for _, release := range allReleases {
-		releaseVersion, err := shared.NewVersionForComparison(release)
-		if err != nil {
-			continue
-		}
-		if !releaseVersion.GreaterThan(latestInstalledVersion) {
-			continue
-		}
-
-		var versionType string
-		if !shared.ShouldProposeUpdate(latestInstalled, release) {
-			continue
-		}
-		if containsPreReleaseTag(release) {
-			versionType = "prerelease"
-		} else {
-			versionType = "stable"
-		}
-
-		releaseURL := fmt.Sprintf("%s/tag/%s", releasesPage, release)
-		parsedURL, _ := url.Parse(releaseURL)
-		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-		installLink := widget.NewHyperlink("Install as additional version", nil)
-		installLink.OnTapped = func() {
-			confirmAndDownloadVersion(release, mainWindow)
-		}
-
-		messageBox := shared.CreateUpdateNotification(versionType, releaseVersion.String(), installLink, releaseNotesLink)
+	if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
+		messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+			func(version string) string { return fmt.Sprintf("%s/tag/%s", releasesPage, version) },
+			func(version string) { confirmAndDownloadVersion(version, mainWindow) },
+			func(string) *widget.Hyperlink { return shared.NewAllReleasesLink("Show all available", releasesPage) })
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
 		updateTitleContainer.Show()
@@ -395,15 +366,13 @@ func checkForNewerVersion() {
 	}
 
 	// Already up to date
-	releasesPageURL, _ := url.Parse(releasesPage)
-	releasesPageLink := widget.NewHyperlink("Release Notes", releasesPageURL)
 	versionType := "stable"
 	if containsPreReleaseTag(latestInstalled) {
 		versionType = "prerelease"
 	}
 	messageBox := container.NewHBox(
 		widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", versionType, latestInstalled)),
-		releasesPageLink,
+		shared.NewAllReleasesLink("Show all available", releasesPage),
 	)
 	updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 	updateTitleContainer.Refresh()
@@ -428,14 +397,11 @@ func updateExplanation() {
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 		downloadContainer.Refresh()
 	} else if len(versions) == 1 {
-		latestStable, stableErr := getMostRecentStableRelease()
-		latestPrerelease, preErr := getMostRecentPrerelease()
-
 		downloadContainer.Remove(singleOrMultiVersionLabel)
-		alreadyLatest := (!containsPreReleaseTag(versions[0]) && stableErr == nil && versions[0] == latestStable) ||
-			(containsPreReleaseTag(versions[0]) && preErr == nil && versions[0] == latestPrerelease)
 
-		if !alreadyLatest {
+		// Same rule as the Update button, so the message only shows when the button does.
+		mostRecent, err := shared.GetMostRecentUpdate(versions[0], allReleases)
+		if err == nil && shared.CompareVersions(mostRecent, versions[0]) {
 			if len(downloadContainer.Objects) > 0 {
 				downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
 			} else {

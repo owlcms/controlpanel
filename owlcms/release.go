@@ -288,6 +288,14 @@ func normalizeExtractedDir(extractPath string) error {
 	return os.Remove(childPath)
 }
 
+// releasesPageLink opens the GitHub page listing the releases of the same kind as version.
+func releasesPageLink(version string) *widget.Hyperlink {
+	if containsPreReleaseTag(version) {
+		return shared.NewAllReleasesLink("Show all prereleases", "https://github.com/owlcms/prereleases/releases")
+	}
+	return shared.NewAllReleasesLink("Show all releases", "https://github.com/owlcms/releases/releases")
+}
+
 // GetReleaseTagURL returns the GitHub releases/tag URL for the given version string,
 // using the prerelease repository when the version indicates a prerelease.
 func GetReleaseTagURL(version string) string {

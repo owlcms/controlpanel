@@ -1006,8 +1006,7 @@ func GetTrackerConnectionEnabledForRelease(releaseVersion string) bool {
 
 // allReleasesLink opens the list of all the control panel releases, including those that are not proposed as updates.
 func allReleasesLink() *widget.Hyperlink {
-	releasesURL, _ := url.Parse(shared.ControlPanelReleasesURL)
-	return widget.NewHyperlink("All releases", releasesURL)
+	return shared.NewAllReleasesLink("Show all available releases", shared.ControlPanelReleasesURL)
 }
 
 // showUpdateCheckFailed tells a user who asked for updates that the releases could not be read.
@@ -1019,6 +1018,90 @@ func showUpdateCheckFailed(win fyne.Window) {
 		)
 		dialog.ShowCustom("Check for Updates", "Close", content, win)
 	})
+}
+
+type panelRelease struct {
+	TagName string                `json:"tag_name"`
+	HTMLURL string                `json:"html_url"`
+	Assets  []shared.ReleaseAsset `json:"assets"`
+}
+
+// normalizePanelVersion strips the "v" prefix and lowercases SNAPSHOT so it sorts after rc/alpha/beta.
+func normalizePanelVersion(version string) string {
+	return strings.ReplaceAll(strings.TrimPrefix(version, "v"), "-SNAPSHOT", "-snapshot")
+}
+
+// selectPanelUpdates returns the releases to propose to currentVersion: the newest newer release and
+// the newest newer prerelease. The prerelease is only kept if it is also newer than that release.
+// latest is the most recent of the releases that could be proposed, newer or not.
+func selectPanelUpdates(currentVersion string, releases []panelRelease) (updates []panelRelease, latest *panelRelease, err error) {
+	currentVersion = normalizePanelVersion(currentVersion)
+	current, err := semver.NewVersion(currentVersion)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	byVersion := map[string]panelRelease{}
+	var versions []string
+	var latestVersion *semver.Version
+	for _, release := range releases {
+		version := normalizePanelVersion(release.TagName)
+		remote, err := semver.NewVersion(version)
+		if err != nil {
+			continue
+		}
+		byVersion[version] = release
+		versions = append(versions, version)
+		if remote.GreaterThan(current) && !shared.ShouldProposeUpdate(currentVersion, version) {
+			continue
+		}
+		if latestVersion == nil || remote.GreaterThan(latestVersion) {
+			latest, latestVersion = &release, remote
+		}
+	}
+
+	for _, version := range shared.SelectUpdates([]string{currentVersion}, versions) {
+		updates = append(updates, byVersion[version])
+	}
+	return updates, latest, nil
+}
+
+// panelUpdateContent builds the body of the dialog that proposes one or two new versions.
+func panelUpdateContent(updates []panelRelease) (*fyne.Container, error) {
+	current := shared.GetLauncherVersion()
+	heading := fmt.Sprintf("New versions are available. You are currently using version %s.", current)
+	if len(updates) == 1 {
+		heading = fmt.Sprintf("A new version (%s) is available. You are currently using version %s.", updates[0].TagName, current)
+	}
+	content := container.NewVBox(widget.NewLabel(heading))
+
+	for _, release := range updates {
+		releaseURL, err := url.Parse(release.HTMLURL)
+		if err != nil {
+			return nil, err
+		}
+		installerLabel, installerURL, found := shared.ControlPanelInstallerLink(release.TagName, release.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
+		if found {
+			installerLabel = "Download the " + installerLabel
+		}
+		parsedInstallerURL, err := url.Parse(installerURL)
+		if err != nil {
+			parsedInstallerURL = releaseURL
+		}
+		if len(updates) > 1 {
+			kind := "Release"
+			if shared.IsPrerelease(normalizePanelVersion(release.TagName)) {
+				kind = "Prerelease"
+			}
+			content.Add(widget.NewLabelWithStyle(fmt.Sprintf("%s %s", kind, release.TagName), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+		}
+		content.Add(widget.NewHyperlink("Release Notes", releaseURL))
+		content.Add(widget.NewHyperlink(installerLabel, parsedInstallerURL))
+	}
+
+	content.Add(widget.NewLabel("You can download the new installer by clicking on the link.\nThen exit this program and install over the current version."))
+	content.Add(allReleasesLink())
+	return content, nil
 }
 
 // CheckForUpdates checks for updates to the control panel itself.
@@ -1079,109 +1162,35 @@ func checkForUpdates(win fyne.Window, showConfirmation bool) bool {
 		return false
 	}
 
-	type releaseInfo struct {
-		TagName string                `json:"tag_name"`
-		HTMLURL string                `json:"html_url"`
-		Assets  []shared.ReleaseAsset `json:"assets"`
+	var releases []panelRelease
+	if isCurrentPrerelease {
+		err = json.NewDecoder(resp.Body).Decode(&releases)
+	} else {
+		var release panelRelease
+		err = json.NewDecoder(resp.Body).Decode(&release)
+		releases = []panelRelease{release}
+	}
+	if err != nil {
+		log.Printf("Failed to parse update information: %v", err)
+		return false
 	}
 
-	var newerRelease *releaseInfo
-	var newerSemver *semver.Version
-	var latestRelease *releaseInfo
-	var latestSemver *semver.Version
-
-	if isCurrentPrerelease {
-		// Parse array of releases and find the newest one (stable or prerelease) that's newer than current
-		var releases []releaseInfo
-		if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-			log.Printf("Failed to parse update information: %v", err)
-			return false
-		}
-
-		for _, release := range releases {
-			remoteVersion := release.TagName
-			if len(remoteVersion) > 0 && remoteVersion[0] == 'v' {
-				remoteVersion = remoteVersion[1:]
-			}
-			// Normalize SNAPSHOT to lowercase so it sorts after rc/alpha/beta in semver comparison
-			remoteVersion = strings.ReplaceAll(remoteVersion, "-SNAPSHOT", "-snapshot")
-
-			remoteSemver, remoteErr := semver.NewVersion(remoteVersion)
-			if remoteErr != nil {
-				continue
-			}
-
-			if remoteSemver.GreaterThan(currentSemver) && !shared.ShouldProposeUpdate(currentVersion, remoteVersion) {
-				continue
-			}
-			if latestSemver == nil || remoteSemver.GreaterThan(latestSemver) {
-				latestSemver = remoteSemver
-				releaseCopy := release
-				latestRelease = &releaseCopy
-			}
-			if remoteSemver.GreaterThan(currentSemver) {
-				if newerSemver == nil || remoteSemver.GreaterThan(newerSemver) {
-					newerSemver = remoteSemver
-					releaseCopy := release
-					newerRelease = &releaseCopy
-				}
-			}
-		}
-	} else {
-		// Just check latest stable release
-		var release releaseInfo
-		if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-			log.Printf("Failed to parse update information: %v", err)
-			return false
-		}
-
-		remoteVersion := release.TagName
-		if len(remoteVersion) > 0 && remoteVersion[0] == 'v' {
-			remoteVersion = remoteVersion[1:]
-		}
-		// Normalize SNAPSHOT to lowercase so it sorts after rc/alpha/beta in semver comparison
-		remoteVersion = strings.ReplaceAll(remoteVersion, "-SNAPSHOT", "-snapshot")
-
-		remoteSemver, remoteErr := semver.NewVersion(remoteVersion)
-		if remoteErr != nil {
-			log.Printf("Failed to parse version strings for comparison: %v", remoteErr)
-			return false
-		}
-
-		latestSemver = remoteSemver
-		latestRelease = &release
-		if remoteSemver.GreaterThan(currentSemver) {
-			newerSemver = remoteSemver
-			newerRelease = &release
-		}
+	updates, latestRelease, err := selectPanelUpdates(currentVersion, releases)
+	if err != nil {
+		log.Printf("Failed to parse version strings for comparison: %v", err)
+		return false
 	}
 
 	// Check if we found a newer version
-	if newerRelease != nil && newerSemver != nil {
-		log.Printf("Update available: %s -> %s", currentSemver, newerSemver)
-
-		parsedURL, err := url.Parse(newerRelease.HTMLURL)
+	if len(updates) > 0 {
+		for _, update := range updates {
+			log.Printf("Update available: %s -> %s", currentSemver, update.TagName)
+		}
+		content, err := panelUpdateContent(updates)
 		if err != nil {
 			log.Printf("Failed to parse release URL: %v", err)
 			return false
 		}
-		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-		installerLabel, installerURL, found := shared.ControlPanelInstallerLink(newerRelease.TagName, newerRelease.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
-		if found {
-			installerLabel = "Download the " + installerLabel
-		}
-		parsedInstallerURL, err := url.Parse(installerURL)
-		if err != nil {
-			parsedInstallerURL = parsedURL
-		}
-		installerLink := widget.NewHyperlink(installerLabel, parsedInstallerURL)
-		content := container.NewVBox(
-			widget.NewLabel(fmt.Sprintf("A new version (%s) is available. You are currently using version %s.", newerRelease.TagName, shared.GetLauncherVersion())),
-			releaseNotesLink,
-			widget.NewLabel("You can download the new installer by clicking on the link.\nThen exit this program and install over the current version."),
-			installerLink,
-			allReleasesLink(),
-		)
 		fyne.Do(func() {
 			dialog.ShowCustom("Update Available", "Close", content, win)
 		})

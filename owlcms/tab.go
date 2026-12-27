@@ -124,16 +124,9 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 	releaseNotesLink.Hide()
 
 	// Initialize install hyperlink for available version
-	installAvailableLink = widget.NewHyperlink("Install as new version", nil)
-	installAvailableLink.OnTapped = func() {
-		if availableVersion != "" {
-			confirmAndDownloadVersion(availableVersion, mainWindow)
-		}
-	}
-	installAvailableLink.Hide()
 
 	// Create container to hold update title and hyperlinks
-	updateTitleContainer = container.NewHBox(updateTitle, releaseNotesLink, installAvailableLink)
+	updateTitleContainer = container.NewHBox(updateTitle, releaseNotesLink)
 
 	downloadButtonTitle = widget.NewHyperlink("Click here to install additional versions.", nil)
 	downloadButtonTitle.OnTapped = func() {
@@ -1336,52 +1329,17 @@ func checkForNewerVersion() {
 		return
 	}
 
-	latestInstalledVersion, err := shared.NewVersionForComparison(latestInstalled)
-	if err != nil {
-		return
-	}
-
 	log.Printf("Latest installed version: %s\n", latestInstalled)
 
-	// Check for newer versions (both stable and prerelease)
-	for _, release := range allReleases {
-		releaseVersion, err := shared.NewVersionForComparison(release)
-		if err != nil {
-			continue
-		}
-
-		if releaseVersion.GreaterThan(latestInstalledVersion) {
-			log.Printf("Found newer version: %s\n", release)
-			// Use helper to get the correct releases/tag URL (prerelease vs stable)
-			releaseURL := GetReleaseTagURL(release)
-
-			var versionType string
-			if !shared.ShouldProposeUpdate(latestInstalled, release) {
-				continue
-			}
-			if containsPreReleaseTag(release) {
-				versionType = "prerelease"
-			} else {
-				versionType = "stable"
-			}
-
-			// Store the available version for the install link
-			availableVersion = release
-
-			// Update release notes link
-			parsedURL, _ := url.Parse(releaseURL)
-			releaseNotesLink.SetURL(parsedURL)
-			releaseNotesLink.Show()
-
-			// Show install link
-			installAvailableLink.Show()
-
-			messageBox := shared.CreateUpdateNotification(versionType, releaseVersion.String(), installAvailableLink, releaseNotesLink)
-			updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
-			updateTitleContainer.Refresh()
-			updateTitleContainer.Show()
-			return
-		}
+	if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
+		messageBox := shared.CreateUpdatesNotification(updates, "Install as new version",
+			GetReleaseTagURL,
+			func(version string) { confirmAndDownloadVersion(version, mainWindow) },
+			releasesPageLink)
+		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
+		updateTitleContainer.Refresh()
+		updateTitleContainer.Show()
+		return
 	}
 
 	// If we get here, no newer version was found
@@ -1403,6 +1361,7 @@ func checkForNewerVersion() {
 			return "stable"
 		}(), latestInstalled)),
 		releaseNotesLink,
+		releasesPageLink(latestInstalled),
 	)
 	updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 	updateTitleContainer.Refresh()
@@ -1438,33 +1397,17 @@ func updateExplanation() {
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 		downloadContainer.Refresh()
 	} else if len(x) == 1 {
-		latestStable, stableErr := getMostRecentStableRelease()
-		latestPrerelease, preErr := getMostRecentPrerelease()
-
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 
-		if containsPreReleaseTag(x[0]) {
-			if preErr == nil && x[0] == latestPrerelease {
-				// Latest prerelease installed
+		// Same rule as the Update button, so the message only shows when the button does.
+		mostRecent, err := shared.GetMostRecentUpdate(x[0], allReleases)
+		if err == nil && shared.CompareVersions(mostRecent, x[0]) {
+			if len(downloadContainer.Objects) > 0 {
+				downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
 			} else {
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
+				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-		} else {
-			if stableErr == nil && x[0] == latestStable {
-				// Latest stable installed
-			} else {
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
-			}
+			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
 		}
 	} else {
 		singleOrMultiVersionLabel.SetText("You have several versions installed. Use the Import button if you wish to copy the database and local configuration changes from a previous version.")

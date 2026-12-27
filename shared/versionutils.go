@@ -204,6 +204,79 @@ func GetMostRecentPrerelease(releases []string) (string, error) {
 	return bestStr, nil
 }
 
+// GetMostRecentUpdate finds the most recent version of the same kind (stable or prerelease)
+// as version that may be proposed to it. A stable version only gets stable versions, a
+// prerelease only gets prereleases, and alphas only go to alphas (see ShouldProposeUpdate).
+func GetMostRecentUpdate(version string, candidates []string) (string, error) {
+	if !IsPrerelease(ExtractSemver(version)) {
+		return GetMostRecentStable(candidates)
+	}
+	var allowed []string
+	for _, candidate := range candidates {
+		if ShouldProposeUpdate(version, candidate) {
+			allowed = append(allowed, candidate)
+		}
+	}
+	return GetMostRecentPrerelease(allowed)
+}
+
+// SelectUpdates returns the versions to announce: at most one release and one prerelease.
+// Releases are compared with the latest installed release. Prereleases are announced as long as
+// any prerelease is installed (alphas as long as any alpha is), if newer than everything installed
+// and than the announced release.
+func SelectUpdates(installed, available []string) []string {
+	var latest, latestRelease, prereleaseInstalled, alphaInstalled string
+	for _, version := range installed {
+		if _, err := NewVersionForComparison(ExtractSemver(version)); err != nil {
+			continue
+		}
+		if latest == "" || CompareVersions(version, latest) {
+			latest = version
+		}
+		if !IsPrerelease(ExtractSemver(version)) {
+			if latestRelease == "" || CompareVersions(version, latestRelease) {
+				latestRelease = version
+			}
+		} else {
+			prereleaseInstalled = version
+			if IsAlpha(version) {
+				alphaInstalled = version
+			}
+		}
+	}
+	if latest == "" {
+		return nil
+	}
+	if latestRelease == "" {
+		latestRelease = latest
+	}
+
+	var release, prerelease string
+	for _, candidate := range available {
+		if _, err := NewVersionForComparison(ExtractSemver(candidate)); err != nil {
+			continue
+		}
+		switch {
+		case !IsPrerelease(ExtractSemver(candidate)):
+			if CompareVersions(candidate, latestRelease) && (release == "" || CompareVersions(candidate, release)) {
+				release = candidate
+			}
+		case prereleaseInstalled == "" || (IsAlpha(candidate) && alphaInstalled == ""):
+		case CompareVersions(candidate, latest) && (prerelease == "" || CompareVersions(candidate, prerelease)):
+			prerelease = candidate
+		}
+	}
+
+	var updates []string
+	if release != "" {
+		updates = append(updates, release)
+	}
+	if prerelease != "" && (release == "" || CompareVersions(prerelease, release)) {
+		updates = append(updates, prerelease)
+	}
+	return updates
+}
+
 // ExtractVersionFromFilename extracts a semantic version from a ZIP filename.
 // Returns an error if the filename is not a valid semantic version.
 func ExtractVersionFromFilename(fileName string) (string, error) {

@@ -93,49 +93,6 @@ func findLatestInstalled() string {
 	return versions[0].String()
 }
 
-func findLatestStableInstalledVersion() string {
-	var latestStable *semver.Version
-	for _, dir := range getAllInstalledVersions() {
-		// Clean the version string before processing
-		version := shared.ExtractSemver(dir)
-		v, err := semver.NewVersion(version)
-		if err == nil && !containsPreReleaseTag(version) {
-			if latestStable == nil || v.GreaterThan(latestStable) {
-				latestStable = v
-			}
-		}
-	}
-	if latestStable != nil {
-		return latestStable.String()
-	}
-	return ""
-}
-
-func findLatestPrereleaseInstalledVersion() string {
-	owlcmsDir := installDir
-	entries, err := os.ReadDir(owlcmsDir)
-	if err != nil {
-		return ""
-	}
-
-	var versions []*semver.Version
-	for _, entry := range entries {
-		if entry.IsDir() {
-			v, err := semver.NewVersion(entry.Name())
-			if err == nil && v.Prerelease() != "" {
-				versions = append(versions, v)
-			}
-		}
-	}
-
-	if len(versions) == 0 {
-		return ""
-	}
-
-	sort.Sort(sort.Reverse(semver.Collection(versions)))
-	return versions[0].String()
-}
-
 func createVersionList(w fyne.Window) *widget.List {
 	versions := getAllInstalledVersions()
 
@@ -280,36 +237,22 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 }
 
 func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	updateButton := widget.NewButton("Update", nil)
-	var mostRecent string
-	var err error
-
-	latestStable, stableErr := getMostRecentStableRelease()
-	latestPrerelease, preErr := getMostRecentPrerelease()
-	latestStableInstalled := findLatestStableInstalledVersion()
-	latestPrereleaseInstalled := findLatestPrereleaseInstalledVersion()
-
-	if (!containsPreReleaseTag(latestStableInstalled) && stableErr == nil && latestStableInstalled == latestStable) ||
-		(containsPreReleaseTag(latestPrereleaseInstalled) && preErr == nil && latestPrereleaseInstalled == latestPrerelease) {
+	// Only the installed versions that could be an update of this one matter: having the
+	// latest stable release installed must not hide the update of a prerelease, and vice versa.
+	mostRecent, err := shared.GetMostRecentUpdate(version, allReleases)
+	if err != nil {
+		log.Printf("no update for %s: %v", version, err)
+		return
+	}
+	if latestInstalled, _ := shared.GetMostRecentUpdate(version, getAllInstalledVersions()); latestInstalled == mostRecent {
 		// there is no point in updating since the most recent version is already installed
 		return
 	}
 
-	// Check if the current version is stable or a prerelease
-	if !containsPreReleaseTag(version) {
-		mostRecent, err = getMostRecentStableRelease()
-		if err == nil {
-			adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w)
-		}
-	} else {
-		mostRecent, err = getMostRecentPrerelease()
-		if err == nil {
-			adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w)
-		} else {
-			log.Printf("failed to get most recent prerelease: %v", err)
-		}
+	updateButton := widget.NewButton("Update", nil)
+	if adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w) {
+		buttonContainer.Add(container.NewPadded(updateButton))
 	}
-	buttonContainer.Add(container.NewPadded(updateButton))
 }
 
 func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
@@ -417,16 +360,17 @@ func createLaunchButton(w fyne.Window, version string, buttonContainer *fyne.Con
 	buttonContainer.Add(container.NewPadded(launchButton))
 }
 
-func adjustUpdateButton(mostRecent string, version string, updateButton *widget.Button, buttonContainer *fyne.Container, w fyne.Window) {
+func adjustUpdateButton(mostRecent string, version string, updateButton *widget.Button, buttonContainer *fyne.Container, w fyne.Window) bool {
 	if shared.CompareVersions(mostRecent, version) {
 		updateButton.SetText(fmt.Sprintf("Update to %s", mostRecent))
 		updateButton.OnTapped = func() {
 			go updateVersion(version, mostRecent, w)
 		}
 		updateButton.Refresh()
-	} else {
-		buttonContainer.Refresh()
+		return true
 	}
+	buttonContainer.Refresh()
+	return false
 }
 
 func updateVersion(existingVersion string, targetVersion string, w fyne.Window) {
@@ -661,35 +605,17 @@ func updateExplanation() {
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 		downloadContainer.Refresh()
 	} else if len(x) == 1 {
-		latestStable, stableErr := getMostRecentStableRelease()
-		latestPrerelease, preErr := getMostRecentPrerelease()
-
-		// Remove the label from the container first
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 
-		if containsPreReleaseTag(x[0]) {
-			if preErr == nil && x[0] == latestPrerelease {
-				// It's the latest prerelease; do not re-insert the label
+		// Same rule as the Update button, so the message only shows when the button does.
+		mostRecent, err := shared.GetMostRecentUpdate(x[0], allReleases)
+		if err == nil && shared.CompareVersions(mostRecent, x[0]) {
+			if len(downloadContainer.Objects) > 0 {
+				downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
 			} else {
-				// Not the latest; re-insert singleOrMultiVersionLabel as second item
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
+				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-		} else {
-			if stableErr == nil && x[0] == latestStable {
-				// It's the latest stable; do not re-insert the label
-			} else {
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
-			}
+			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
 		}
 	} else {
 		singleOrMultiVersionLabel.SetText("You have several versions installed. Use the Import button if you wish to copy the database and local configuration changes from a previous version.")

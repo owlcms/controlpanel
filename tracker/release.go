@@ -416,72 +416,43 @@ func checkForNewerVersion() {
 	updateExplanation()
 
 	if latestInstalled != "" {
-		latestInstalledBase, _ := shared.ParseVersionWithBuild(latestInstalled)
-		latestInstalledVersion, err := shared.NewVersionForComparison(latestInstalledBase)
-		if err == nil {
-			log.Printf("Tracker - Latest installed version: %s\n", latestInstalled)
+		log.Printf("Tracker - Latest installed version: %s\n", latestInstalled)
 
-			// Check for newer versions (both stable and prerelease)
-			for _, release := range allReleases {
-				releaseVersion, err := shared.NewVersionForComparison(release)
-				if err == nil && releaseVersion.GreaterThan(latestInstalledVersion) {
-					log.Printf("Tracker - Found newer version: %s\n", release)
-					releaseURL := fmt.Sprintf("https://github.com/owlcms/tracker/releases/tag/%s", release)
-
-					var versionType string
-					if !shared.ShouldProposeUpdate(latestInstalled, release) {
-						continue
-					}
-					if containsPreReleaseTag(release) {
-						versionType = "prerelease"
-					} else {
-						versionType = "stable"
-					}
-
-					// Create hyperlinks for Release Notes and install option
-					parsedURL, _ := url.Parse(releaseURL)
-					releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-					// Ensure hyperlink visible for prerelease/stable announcement
-					releaseNotesLink.Show()
-					installLink := widget.NewHyperlink("Install as additional version", nil)
-					installLink.OnTapped = func() {
-						versionToInstall := release
-						if versionToInstall == "" {
-							return
-						}
-						confirmAndDownloadVersion(versionToInstall, mainWindow)
-					}
-
-					messageBox := shared.CreateUpdateNotification(versionType, releaseVersion.String(), installLink, releaseNotesLink)
-					updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
-					updateTitleContainer.Refresh()
-					updateTitleContainer.Show()
-					return
-				}
-			}
-
-			// Show message with release notes link (no newer version found)
-			releaseURL := fmt.Sprintf("https://github.com/owlcms/tracker/releases/tag/%s", latestInstalled)
-			parsedURL, _ := url.Parse(releaseURL)
-			releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
-			// Ensure hyperlink visible for installed prerelease/stable
-			releaseNotesLink.Show()
-			// Log what we think is installed for debugging
-			log.Printf("Tracker:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
-
-			messageBox := container.NewHBox(
-				widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
-					if containsPreReleaseTag(latestInstalled) {
-						return "prerelease"
-					}
-					return "stable"
-				}(), latestInstalled)),
-				releaseNotesLink,
-			)
+		if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
+			messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+				func(version string) string { return "https://github.com/owlcms/tracker/releases/tag/" + version },
+				func(version string) { confirmAndDownloadVersion(version, mainWindow) },
+				func(string) *widget.Hyperlink {
+					return shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/tracker/releases")
+				})
 			updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 			updateTitleContainer.Refresh()
 			updateTitleContainer.Show()
+			return
 		}
+
+		// Show message with release notes link (no newer version found)
+		releaseURL := fmt.Sprintf("https://github.com/owlcms/tracker/releases/tag/%s", latestInstalled)
+		parsedURL, _ := url.Parse(releaseURL)
+		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
+		// Ensure hyperlink visible for installed prerelease/stable
+		releaseNotesLink.Show()
+		// Log what we think is installed for debugging
+		log.Printf("Tracker:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
+
+		messageBox := container.NewHBox(
+			widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
+				if containsPreReleaseTag(latestInstalled) {
+					return "prerelease"
+				}
+				return "stable"
+			}(), latestInstalled)),
+			releaseNotesLink,
+			shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/tracker/releases"),
+		)
+		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
+		updateTitleContainer.Refresh()
+		updateTitleContainer.Show()
 	} else {
 		messageBox := container.NewHBox(
 			widget.NewLabel("No version installed. Select a version to download below."),
@@ -519,33 +490,17 @@ func updateExplanation() {
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 		downloadContainer.Refresh()
 	} else if len(x) == 1 {
-		latestStable, stableErr := getMostRecentStableRelease()
-		latestPrerelease, preErr := getMostRecentPrerelease()
-
 		downloadContainer.Remove(singleOrMultiVersionLabel)
 
-		if containsPreReleaseTag(x[0]) {
-			if preErr == nil && !shared.CompareVersions(latestPrerelease, x[0]) {
-				// Latest prerelease installed
+		// Same rule as the Update button, so the message only shows when the button does.
+		mostRecent, err := shared.GetMostRecentUpdate(x[0], allReleases)
+		if err == nil && shared.CompareVersions(mostRecent, x[0]) {
+			if len(downloadContainer.Objects) > 0 {
+				downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
 			} else {
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version.")
+				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-		} else {
-			if stableErr == nil && !shared.CompareVersions(latestStable, x[0]) {
-				// Latest stable installed
-			} else {
-				if len(downloadContainer.Objects) > 0 {
-					downloadContainer.Objects = append(downloadContainer.Objects[:1], append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects[1:]...)...)
-				} else {
-					downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
-				}
-				singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version.")
-			}
+			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version.")
 		}
 	} else {
 		singleOrMultiVersionLabel.SetText("You have several versions installed.")
