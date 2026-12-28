@@ -16,6 +16,9 @@ The control panel is installed once. It will automatically download the correct 
   - A separate or remote tracker is connected in addition to the built-in one. If both use the same port, only the built-in tracker is started.
   - Update and import copy the plugins added to the built-in tracker, and their settings.
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
+- The user interface is translated. It uses the language of the computer; another one can be chosen in the new **Language** menu.
+  - The language chosen in the menu is also used by the programs started from the control panel.
+  - Hebrew and Arabic show the control panel in English.
 - Updating a separate tracker, or importing from another version, also copies its plugins and their settings.
 - When a tracker plugin is in both the old and the new version but differs, update and import ask which one to keep. The new version is selected by default; select the old version for a plugin that you modified. The settings that you saved and the files that you uploaded for the plugins are always copied. The command line asks about each plugin in turn; a batch keeps the new versions.
 - The confirmation of an OWLCMS import says that the database and the settings are replaced, and manages the choice of conflicting plugins.
