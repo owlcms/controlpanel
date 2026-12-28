@@ -17,10 +17,10 @@ import (
 // Ohio has its own automedals. Both install the zip, then import from the version they had.
 func TestZipWithAPluginThatAUserHasModified(t *testing.T) {
 	for module, trackerDir := range map[string]string{"owlcms": "tracker", "tracker": ""} {
-		// the code of the plugin is in plugins/, and what the user saved for it is in instances/
+		// the code of the plugin is in plugins/, and what the user saved for it is in settings/
 		fileOf := func(dir, name string) string {
 			if name == "config-override.json5" {
-				return filepath.Join(dir, trackerDir, "instances", "automedals", "default", name)
+				return filepath.Join(dir, trackerDir, "settings", "automedals", "default", name)
 			}
 			return filepath.Join(dir, trackerDir, "plugins", "automedals", name)
 		}

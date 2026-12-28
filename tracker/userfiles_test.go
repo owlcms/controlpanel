@@ -22,8 +22,8 @@ func TestCopyUserFiles(t *testing.T) {
 	for name, folders := range map[string][]string{
 		"with plugins":          {"plugins"},
 		"version before":        {"local"},
-		"settings only":         {"instances"},
-		"all":                   {"plugins", "instances", "local"},
+		"settings only":         {"settings"},
+		"all":                   {"plugins", "settings", "local"},
 		"nothing from the user": {},
 	} {
 		t.Run(name, func(t *testing.T) {

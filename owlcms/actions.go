@@ -183,9 +183,9 @@ func builtinTrackerPlugins(version string) string {
 	return filepath.Join(installDir, version, builtinTrackerDir, "plugins")
 }
 
-// builtinTrackerInstances returns the folder where the tracker built into a version keeps the settings and files of the user.
-func builtinTrackerInstances(version string) string {
-	return filepath.Join(installDir, version, builtinTrackerDir, "instances")
+// builtinTrackerSettings returns the folder where the tracker built into a version keeps the settings and files of the user.
+func builtinTrackerSettings(version string) string {
+	return filepath.Join(installDir, version, builtinTrackerDir, "settings")
 }
 
 // ImportDataAndConfig migrates local data/config from sourceVersion to destVersion. choosePlugins selects the plugins of the
@@ -240,7 +240,7 @@ func ImportDataAndConfig(sourceVersion, destVersion string, choosePlugins shared
 		if err := shared.CopyTrackerPlugins(sourcePlugins, destPlugins, keepOldPlugins); err != nil {
 			return ActionResult{}, fmt.Errorf("failed to copy the plugins of the built-in tracker: %w", err)
 		}
-		if err := shared.CopyTrackerInstances(builtinTrackerInstances(sourceVersion), builtinTrackerInstances(destVersion)); err != nil {
+		if err := shared.CopyTrackerSettings(builtinTrackerSettings(sourceVersion), builtinTrackerSettings(destVersion)); err != nil {
 			return ActionResult{}, fmt.Errorf("failed to copy the settings of the plugins of the built-in tracker: %w", err)
 		}
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 // A tracker has two folders for its plugins. The plugins folder has what their authors wrote, one folder per plugin. The
-// instances folder has what the user saved and uploaded, in <plugin>/<instance>; it always follows the user from one version
+// settings folder has what the user saved and uploaded, in <plugin>/<instance>; it always follows the user from one version
 // to the next.
 
 const (
@@ -49,21 +49,21 @@ func SelectOldTrackerPlugins(oldPlugins, newPlugins string, choose ChooseTracker
 	return keepOld, nil
 }
 
-// CopyTrackerInstances copies the settings and the files of the user from the old version into the new one. An instance that
+// CopyTrackerSettings copies the settings and the files of the user from the old version into the new one. An instance that
 // is in both is replaced as a whole: a logo.svg must not remain beside the logo.png that the user replaced it with.
-func CopyTrackerInstances(oldInstances, newInstances string) error {
-	plugins, err := trackerFolders(oldInstances)
+func CopyTrackerSettings(oldSettings, newSettings string) error {
+	plugins, err := trackerFolders(oldSettings)
 	if err != nil {
 		return err
 	}
 	for _, plugin := range plugins {
-		instances, err := trackerFolders(filepath.Join(oldInstances, plugin))
+		instances, err := trackerFolders(filepath.Join(oldSettings, plugin))
 		if err != nil {
 			return err
 		}
 		for _, instance := range instances {
 			name := filepath.Join(plugin, instance)
-			if err := replaceTrackerFolder(filepath.Join(oldInstances, name), filepath.Join(newInstances, name)); err != nil {
+			if err := replaceTrackerFolder(filepath.Join(oldSettings, name), filepath.Join(newSettings, name)); err != nil {
 				return fmt.Errorf("copying the settings %s: %w", filepath.ToSlash(name), err)
 			}
 		}

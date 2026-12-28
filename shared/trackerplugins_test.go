@@ -111,7 +111,7 @@ func TestCopyTrackerPlugins(t *testing.T) {
 	}
 }
 
-func TestCopyTrackerInstances(t *testing.T) {
+func TestCopyTrackerSettings(t *testing.T) {
 	source := pluginsFolder(t, map[string]string{
 		"credentials/vwf1-meet/config-override.json5": "old",
 		"credentials/vwf1-meet/files/logo.png":        "old",
@@ -128,13 +128,13 @@ func TestCopyTrackerInstances(t *testing.T) {
 		"credentials/vwf2-meet/files/logo.svg":        "new",
 		"automedals/default/config-override.json5":    "old",
 	}
-	if err := CopyTrackerInstances(source, dest); err != nil {
+	if err := CopyTrackerSettings(source, dest); err != nil {
 		t.Fatal(err)
 	}
 	if got := contentOf(t, dest); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}
-	if err := CopyTrackerInstances(filepath.Join(t.TempDir(), "none"), dest); err != nil {
+	if err := CopyTrackerSettings(filepath.Join(t.TempDir(), "none"), dest); err != nil {
 		t.Fatal(err)
 	}
 }
