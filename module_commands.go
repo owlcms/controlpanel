@@ -536,7 +536,7 @@ func executeModuleImport(cmd moduleCLICommand, choosePlugins shared.ChooseTracke
 	} else if _, err := tracker.ImportDataAndConfig(fromVersion, toVersion, choosePlugins); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s data/config imported from %s to %s\n", cmd.Module, fromVersion, toVersion)
+	fmt.Fprintf(out, "%s data and settings imported from %s to %s\n", cmd.Module, fromVersion, toVersion)
 	return nil
 }
 

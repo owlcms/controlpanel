@@ -227,10 +227,10 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 								return
 							}
 							if err != nil {
-								dialog.ShowError(fmt.Errorf("failed to import data and config: %w", err), w)
+								dialog.ShowError(fmt.Errorf("failed to import data and settings: %w", err), w)
 								return
 							}
-							dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version), w)
+							dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported data and settings from version %s to version %s", sourceVersion, version), w)
 						})
 					}()
 				}

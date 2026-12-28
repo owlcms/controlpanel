@@ -350,7 +350,7 @@ func runImport(sourceVersion, version string, choosePlugins shared.ChooseTracker
 				dialog.ShowError(fmt.Errorf("failed to process local files: %w", err), w)
 				return
 			}
-			msg := fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version)
+			msg := fmt.Sprintf("Successfully imported data and settings from version %s to version %s", sourceVersion, version)
 			if res.MigrationReportPath != "" {
 				showMigrationReportDialog("Import Complete", msg, res.MigrationReportPath, w)
 				return

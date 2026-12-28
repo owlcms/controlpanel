@@ -137,7 +137,7 @@ func importBlockMessage(sourceVersion, targetVersion string, sourcePlugins []str
 func importMatchedCustomBuildWarning(sourceVersion, targetVersion string, plugins []string) string {
 	return fmt.Sprintf(
 		"Both versions %s and %s are custom builds with the same plugins:\n%s\n\n"+
-			"Import copies only local/ data and configuration. "+
+			"Import copies the settings, the uploaded files and the plugins that you added. "+
 			"Plugin configuration formats may still differ between tracker versions.\n\n"+
 			"Proceed only if you are confident the configuration data is compatible with version %s. "+
 			"If unsure, obtain a new custom package for version %s from your provider.",
@@ -154,7 +154,7 @@ func importMismatchedCustomBuildWarning(sourceVersion, targetVersion string, sou
 		"WARNING: Both versions are custom builds but have different plugins.\n\n"+
 			"Source (%s) plugins:      %s\n\n"+
 			"Destination (%s) plugins: %s\n\n"+
-			"Import copies only local/ data and configuration from local/. "+
+			"Import copies the settings, the uploaded files and the plugins that you added. "+
 			"Proceed only if you are certain the destination custom build includes all the plugins required by the imported configuration.\n\n"+
 			"If unsure, obtain a new custom package for version %s from your provider.",
 		sourceVersion, pluginListDisplay(sourcePlugins),
