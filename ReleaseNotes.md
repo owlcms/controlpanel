@@ -18,9 +18,9 @@ The control panel is installed once. It will automatically download the correct 
   - The Tracker tab is for separate trackers. On a new installation, it is shown once one is installed; it can be selected in the Modules menu.
 - Updating a separate tracker, or importing from another version, also copies its plugins and their settings.
 - When a tracker plugin is in both the old and the new version but differs, update and import ask which one to keep. The new version is selected by default; select the old version for a plugin that you modified. The settings, and the templates that you added, are copied from the old version in both cases. The command line asks about each plugin in turn; a batch keeps the new versions.
-- The confirmation of an OWLCMS import says that the database and the settings are replaced, and has the choice of the plugins.
+- The confirmation of an OWLCMS import says that the database and the settings are replaced, and manages the choice of conflicting plugins.
 - Saving an installed version as ZIP leaves out the git data (`.git`, `.gitmodules`) of plugins copied from a repository.
-- Java and Node.js follow the installed modules: installing OWLCMS brings both, installing Tracker brings Node.js, installing Firmata brings Java, installing the video modules brings FFmpeg. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
+- Java, Node.js and FFmpeg follow the installed modules: installing OWLCMS brings Java and Node.js, installing Tracker brings Node.js, installing Firmata brings Java, installing the video modules brings FFmpeg. At startup, the control panel only asks about what the installed modules need, so it no longer asks for Java when only Video is used. Node.js 22 or later is required.
 - Installing Java, Node.js or FFmpeg shows two steps: the download, then the extraction, which can take much longer.
 - Removing a module or one of its versions shows that the removal is in progress.
 - **Check for Updates** always gives a link to all the releases, and tells when the check could not be done. It shows both a newer release and a newer prerelease when both apply.
