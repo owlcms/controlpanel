@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -30,7 +31,7 @@ func pluginsFolder(t *testing.T, files map[string]string) string {
 
 func contentOf(t *testing.T, folder string) map[string]string {
 	t.Helper()
-	names, err := pluginFiles(folder, func(string) bool { return true })
+	names, err := filesUnder(folder, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,81 +46,50 @@ func contentOf(t *testing.T, folder string) map[string]string {
 	return files
 }
 
-func oldPlugins(t *testing.T) string {
-	return pluginsFolder(t, map[string]string{
-		"README.md":                                    "old",
-		"mine/config.js":                               "old",
-		"mine/files/photo.png":                         "old",
-		"credentials/templates/card.html":              "old",
-		"pages/clock.js":                               "old",
-		"OBS/core/config.js":                           "old",
-		"OBS/core/dropped.js":                          "old",
-		"OBS/core/config-override.json5":               "old",
-		"OBS/core/private/key.txt":                     "old",
-		"OBS/core/templates/Obs.json":                  "old",
-		"OBS/core/templates/mine.json":                 "old",
-		"OBS/instances/Generic/config-override.json5":  "old",
-		"OBS/instances/Generic/files/logo.png":         "old",
-		"OBS/instances/ccjr2026/config-override.json5": "old",
-	})
-}
-
-func newPlugins(t *testing.T) string {
-	return pluginsFolder(t, map[string]string{
+func TestCopyTrackerPlugins(t *testing.T) {
+	oldFiles := map[string]string{
+		"README.md":                   "old",
+		"categories.json":             "old",
+		"mine/config.js":              "old",
+		"mine/template/photo.png":     "old",
+		"pages/clock.js":              "old",
+		"OBS/core/config.js":          "old",
+		"OBS/core/dropped.js":         "old",
+		"OBS/core/templates/Obs.json": "old",
+	}
+	newFiles := map[string]string{
 		"README.md":                                "new",
 		"added/config.js":                          "new",
 		"pages/clock.js":                           "new",
+		"pages/map.js":                             "new",
 		"OBS/core/config.js":                       "new",
 		"OBS/core/added.js":                        "new",
 		"OBS/core/templates/Obs.json":              "new",
 		"OBS/core/node_modules/lib/files/index.js": "new",
-		"OBS/instances/Generic/files/logo.svg":     "new",
-		"OBS/instances/ccjr2027/files/logo.svg":    "new",
-	})
-}
-
-// what is expected whichever version of OBS is kept
-func expectedPlugins(others map[string]string) map[string]string {
-	expected := map[string]string{
-		"README.md":                                    "new",
-		"added/config.js":                              "new",
-		"mine/config.js":                               "old",
-		"mine/files/photo.png":                         "old",
-		"credentials/templates/card.html":              "old",
-		"pages/clock.js":                               "old",
-		"OBS/core/config-override.json5":               "old",
-		"OBS/core/private/key.txt":                     "old",
-		"OBS/instances/Generic/config-override.json5":  "old",
-		"OBS/instances/Generic/files/logo.png":         "old",
-		"OBS/instances/ccjr2026/config-override.json5": "old",
-		"OBS/instances/ccjr2027/files/logo.svg":        "new",
-		"OBS/core/templates/mine.json":                 "old",
 	}
-	for name, content := range others {
-		expected[name] = content
+	// whichever version of OBS is kept
+	common := map[string]string{
+		"README.md": "new", "categories.json": "old", "added/config.js": "new", "mine/config.js": "old", "mine/template/photo.png": "old",
+		"pages/clock.js": "old", "pages/map.js": "new",
 	}
-	return expected
-}
-
-func TestCopyTrackerPlugins(t *testing.T) {
 	for name, tc := range map[string]struct {
-		keepOld  []string
-		expected map[string]string
+		keepOld []string
+		kept    map[string]string
 	}{
-		"new version kept": {nil, expectedPlugins(map[string]string{
-			"OBS/core/config.js":                       "new",
-			"OBS/core/added.js":                        "new",
-			"OBS/core/templates/Obs.json":              "new",
-			"OBS/core/node_modules/lib/files/index.js": "new",
-		})},
-		"old version kept": {[]string{"OBS"}, expectedPlugins(map[string]string{
-			"OBS/core/config.js":          "old",
-			"OBS/core/dropped.js":         "old",
-			"OBS/core/templates/Obs.json": "old",
-		})},
+		"new version kept": {nil, newFiles},
+		"old version kept": {[]string{"OBS"}, oldFiles},
 	} {
 		t.Run(name, func(t *testing.T) {
-			source, dest := oldPlugins(t), newPlugins(t)
+			source, dest := pluginsFolder(t, oldFiles), pluginsFolder(t, newFiles)
+			want := map[string]string{}
+			for file, content := range common {
+				want[file] = content
+			}
+			for file, content := range tc.kept {
+				if strings.HasPrefix(file, "OBS/") {
+					want[file] = content
+				}
+			}
 			var asked []string
 			keepOld, err := SelectOldTrackerPlugins(source, dest, func(plugins []string) ([]string, error) {
 				asked = plugins
@@ -134,10 +104,38 @@ func TestCopyTrackerPlugins(t *testing.T) {
 			if err := CopyTrackerPlugins(source, dest, keepOld); err != nil {
 				t.Fatal(err)
 			}
-			if got := contentOf(t, dest); !reflect.DeepEqual(got, tc.expected) {
-				t.Fatalf("got  %v\nwant %v", got, tc.expected)
+			if got := contentOf(t, dest); !reflect.DeepEqual(got, want) {
+				t.Fatalf("got  %v\nwant %v", got, want)
 			}
 		})
+	}
+}
+
+func TestCopyTrackerInstances(t *testing.T) {
+	source := pluginsFolder(t, map[string]string{
+		"credentials/vwf1-meet/config-override.json5": "old",
+		"credentials/vwf1-meet/files/logo.png":        "old",
+		"credentials/.vwf3-meet.tmp/files/logo.png":   "not complete",
+		"automedals/default/config-override.json5":    "old",
+	})
+	dest := pluginsFolder(t, map[string]string{
+		"credentials/vwf1-meet/files/logo.svg": "new",
+		"credentials/vwf2-meet/files/logo.svg": "new",
+	})
+	want := map[string]string{
+		"credentials/vwf1-meet/config-override.json5": "old",
+		"credentials/vwf1-meet/files/logo.png":        "old",
+		"credentials/vwf2-meet/files/logo.svg":        "new",
+		"automedals/default/config-override.json5":    "old",
+	}
+	if err := CopyTrackerInstances(source, dest); err != nil {
+		t.Fatal(err)
+	}
+	if got := contentOf(t, dest); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %v\nwant %v", got, want)
+	}
+	if err := CopyTrackerInstances(filepath.Join(t.TempDir(), "none"), dest); err != nil {
+		t.Fatal(err)
 	}
 }
 

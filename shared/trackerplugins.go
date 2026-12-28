@@ -8,20 +8,16 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
-// The plugins folder of a tracker has one folder per plugin. A plugin folder holds the code of the plugin and the
-// settings and files of the user, which always follow the user from one version to the next; the plugin migrates them
-// if it needs to.
+// A tracker has two folders for its plugins. The plugins folder has what their authors wrote, one folder per plugin. The
+// instances folder has what the user saved and uploaded, in <plugin>/<instance>; it always follows the user from one version
+// to the next.
 
 const (
-	trackerPluginSettingsFile = "config-override.json5"
-	trackerPluginInstances    = "instances"
-	trackerPluginTemplates    = "templates" // those of the user, beside those delivered with the plugin
-	trackerPluginsReadme      = "README.md"
-	trackerPluginsPages       = "pages" // web pages of the user, not a plugin
+	trackerPluginsReadme = "README.md"
+	trackerPluginsPages  = "pages" // web pages of the user, not a plugin
 )
 
 // ErrTrackerPluginsCancelled is returned when the user does not say which version of the plugins to keep.
@@ -53,9 +49,51 @@ func SelectOldTrackerPlugins(oldPlugins, newPlugins string, choose ChooseTracker
 	return keepOld, nil
 }
 
-// CopyTrackerPlugins copies the plugins of the old version into the new one. A plugin whose code is only in the old
-// version is copied whole. For a plugin whose code is in both, the settings and the templates that the new version does not
-// have are copied, and the code replaces the new one only if the plugin is in keepOld.
+// CopyTrackerInstances copies the settings and the files of the user from the old version into the new one. An instance that
+// is in both is replaced as a whole: a logo.svg must not remain beside the logo.png that the user replaced it with.
+func CopyTrackerInstances(oldInstances, newInstances string) error {
+	plugins, err := trackerFolders(oldInstances)
+	if err != nil {
+		return err
+	}
+	for _, plugin := range plugins {
+		instances, err := trackerFolders(filepath.Join(oldInstances, plugin))
+		if err != nil {
+			return err
+		}
+		for _, instance := range instances {
+			name := filepath.Join(plugin, instance)
+			if err := replaceTrackerFolder(filepath.Join(oldInstances, name), filepath.Join(newInstances, name)); err != nil {
+				return fmt.Errorf("copying the settings %s: %w", filepath.ToSlash(name), err)
+			}
+		}
+	}
+	return nil
+}
+
+// trackerFolders returns the names of the folders in a folder; none when it is missing. Those that the tracker had not finished
+// writing or deleting have a name that starts with a dot.
+func trackerFolders(folder string) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(folder, entry.Name())); err == nil && info.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	return names, nil
+}
+
+// CopyTrackerPlugins copies the plugins of the old version into the new one, each as a whole. A plugin that is in both is
+// copied only if it is in keepOld.
 func CopyTrackerPlugins(oldPlugins, newPlugins string, keepOld []string) error {
 	entries, err := os.ReadDir(oldPlugins)
 	if os.IsNotExist(err) {
@@ -87,58 +125,36 @@ func CopyTrackerPlugins(oldPlugins, newPlugins string, keepOld []string) error {
 			}
 			continue
 		}
-		if err := copyTrackerPlugin(source, dest, keep[name]); err != nil {
+		if name == trackerPluginsPages {
+			err = copyTrackerFolder(source, dest) // those of the new version that the user does not have remain
+		} else if delivered, listErr := pluginFolderFiles(dest); listErr != nil {
+			err = listErr
+		} else if len(delivered) == 0 || keep[name] {
+			err = replaceTrackerFolder(source, dest)
+		}
+		if err != nil {
 			return fmt.Errorf("copying plugin %s: %w", name, err)
 		}
 	}
 	return nil
 }
 
-func copyTrackerPlugin(source, dest string, keepOld bool) error {
-	// a plugin folder can be a link to a repository; its content is what gets copied
+// replaceTrackerFolder puts a copy of source in the place of dest. When dest is a link, its target is left as it is.
+func replaceTrackerFolder(source, dest string) error {
+	if err := os.RemoveAll(dest); err != nil {
+		return WrapFileInUseError(dest, err)
+	}
+	return copyTrackerFolder(source, dest)
+}
+
+// copyTrackerFolder copies all the files of source into dest. source can be a link to a repository: its content is copied.
+func copyTrackerFolder(source, dest string) error {
 	source, err := filepath.EvalSymlinks(source)
 	if err != nil {
 		return err
 	}
-	if info, err := os.Lstat(dest); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		if !keepOld {
-			log.Printf("%s is a link; its target is left as is", dest)
-			return nil
-		}
-		if err := os.Remove(dest); err != nil {
-			return err
-		}
-	}
-	oldCode, err := pluginFiles(source, isPluginCode)
+	files, err := filesUnder(source, func(string) bool { return true })
 	if err != nil {
-		return err
-	}
-	newCode, err := pluginFiles(dest, isPluginCode)
-	if err != nil {
-		return err
-	}
-
-	settingsOnly := hasPluginCode(oldCode) && hasPluginCode(newCode) && !keepOld && filepath.Base(dest) != trackerPluginsPages
-	if keepOld {
-		// everything but the settings, including what is not loaded, such as node_modules
-		others, err := pluginFiles(dest, func(rel string) bool { return !isPluginSetting(rel) })
-		if err != nil {
-			return err
-		}
-		for _, rel := range others {
-			path := filepath.Join(dest, rel)
-			if err := os.Remove(path); err != nil {
-				return WrapFileInUseError(path, err)
-			}
-		}
-	}
-	files, err := pluginFiles(source, func(rel string) bool {
-		return !settingsOnly || isPluginSetting(rel) || isAddedTemplate(rel, dest)
-	})
-	if err != nil {
-		return err
-	}
-	if err := removeReplacedInstances(dest, files); err != nil {
 		return err
 	}
 	for _, rel := range files {
@@ -149,83 +165,53 @@ func copyTrackerPlugin(source, dest string, keepOld bool) error {
 	return nil
 }
 
-// removeReplacedInstances removes from dest the instances (competitions) that are about to be copied. An instance is
-// copied as a whole: a delivered logo.svg must not remain beside the logo.png the user replaced it with.
-func removeReplacedInstances(dest string, files []string) error {
-	removed := map[string]bool{}
-	for _, rel := range files {
-		if !isPluginSetting(rel) {
-			continue
-		}
-		parts := strings.Split(filepath.ToSlash(rel), "/")
-		for i, part := range parts {
-			if part != trackerPluginInstances || i+2 >= len(parts) {
-				continue
-			}
-			instance := filepath.Join(dest, filepath.Join(parts[:i+2]...))
-			if !removed[instance] {
-				removed[instance] = true
-				if err := os.RemoveAll(instance); err != nil {
-					return WrapFileInUseError(instance, err)
-				}
-			}
-			break
-		}
-	}
-	return nil
-}
-
-// TrackerPluginsToChoose returns the plugins whose code is in both folders and is not the same. The settings and files of
-// the user do not count.
+// TrackerPluginsToChoose returns the plugins that are in both folders and are not the same.
 func TrackerPluginsToChoose(oldPlugins, newPlugins string) ([]string, error) {
-	entries, err := os.ReadDir(oldPlugins) // sorted by name
-	if os.IsNotExist(err) {
-		return nil, nil
-	} else if err != nil {
+	names, err := trackerFolders(oldPlugins) // sorted by name
+	if err != nil {
 		return nil, err
 	}
 	var differing []string
-	for _, entry := range entries {
-		if entry.Name() == trackerPluginsPages {
+	for _, name := range names {
+		if name == trackerPluginsPages {
 			continue
 		}
-		oldFolder, newFolder := filepath.Join(oldPlugins, entry.Name()), filepath.Join(newPlugins, entry.Name())
-		oldCode, err := pluginFolderCode(oldFolder)
+		oldFolder, newFolder := filepath.Join(oldPlugins, name), filepath.Join(newPlugins, name)
+		oldFiles, err := pluginFolderFiles(oldFolder)
 		if err != nil {
 			return nil, err
 		}
-		newCode, err := pluginFolderCode(newFolder)
+		newFiles, err := pluginFolderFiles(newFolder)
 		if err != nil {
 			return nil, err
 		}
-		if !hasPluginCode(oldCode) || !hasPluginCode(newCode) {
+		if len(oldFiles) == 0 || len(newFiles) == 0 {
 			continue
 		}
-		identical, err := samePluginFiles(oldFolder, oldCode, newFolder, newCode)
+		identical, err := samePluginFiles(oldFolder, oldFiles, newFolder, newFiles)
 		if err != nil {
 			return nil, err
 		}
 		if !identical {
-			differing = append(differing, entry.Name())
+			differing = append(differing, name)
 		}
 	}
 	return differing, nil
 }
 
-// pluginFolderCode returns the files delivered with a plugin; none when folder is missing or is not a folder.
-func pluginFolderCode(folder string) ([]string, error) {
+// pluginFolderFiles returns the relative paths of what was written for a plugin, in order; none when folder is missing or is
+// not a folder.
+func pluginFolderFiles(folder string) ([]string, error) {
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		return nil, nil
 	}
-	return pluginFiles(folder, isPluginCode)
+	return filesUnder(folder, isPluginFile)
 }
 
-// pluginFiles returns the relative paths of the files of a plugin that are selected, in order.
-func pluginFiles(folder string, selected func(rel string) bool) ([]string, error) {
+// filesUnder returns the relative paths of the files of a folder that are selected, in order.
+func filesUnder(folder string, selected func(rel string) bool) ([]string, error) {
 	root, err := filepath.EvalSymlinks(folder)
-	if os.IsNotExist(err) {
-		return nil, nil
-	} else if err != nil {
+	if err != nil {
 		return nil, err
 	}
 	var files []string
@@ -242,48 +228,14 @@ func pluginFiles(folder string, selected func(rel string) bool) ([]string, error
 	return files, err
 }
 
-// isPluginSetting tells whether a file of a plugin belongs to the user: saved settings, competitions, uploaded files.
-func isPluginSetting(rel string) bool {
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for _, folder := range parts[:len(parts)-1] {
-		switch folder {
-		case "node_modules", ".git":
-			return false
-		case trackerPluginInstances, "files", "private", "uploads":
-			return true
-		}
-	}
-	return parts[len(parts)-1] == trackerPluginSettingsFile
-}
-
-// isAddedTemplate tells whether a file is a template that the plugin in dest does not have. One with the same name is left
-// as delivered: nothing tells whether the user changed it or it is only older.
-func isAddedTemplate(rel, dest string) bool {
-	if !isPluginCode(rel) || !slices.Contains(strings.Split(filepath.ToSlash(filepath.Dir(rel)), "/"), trackerPluginTemplates) {
-		return false
-	}
-	_, err := os.Stat(filepath.Join(dest, rel))
-	return os.IsNotExist(err)
-}
-
-// isPluginCode tells whether a file is part of what is delivered as the plugin.
-func isPluginCode(rel string) bool {
+// isPluginFile tells whether a file is part of what was written for a plugin, and not of its libraries or of git.
+func isPluginFile(rel string) bool {
 	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
 		if part == "node_modules" || strings.HasPrefix(part, ".") {
 			return false
 		}
 	}
-	return !isPluginSetting(rel)
-}
-
-// hasPluginCode tells whether there is something the tracker loads; a folder may hold only settings or templates.
-func hasPluginCode(files []string) bool {
-	for _, rel := range files {
-		if ext := filepath.Ext(rel); ext == ".js" || ext == ".svelte" {
-			return true
-		}
-	}
-	return false
+	return true
 }
 
 func samePluginFiles(oldFolder string, oldFiles []string, newFolder string, newFiles []string) (bool, error) {

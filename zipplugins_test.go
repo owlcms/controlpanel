@@ -16,7 +16,14 @@ import (
 // A federation saves an installation as a zip, with an automedals plugin that is not part of the tracker. NY uses it as is;
 // Ohio has its own automedals. Both install the zip, then import from the version they had.
 func TestZipWithAPluginThatAUserHasModified(t *testing.T) {
-	for module, plugins := range map[string]string{"owlcms": "tracker/plugins", "tracker": "plugins"} {
+	for module, trackerDir := range map[string]string{"owlcms": "tracker", "tracker": ""} {
+		// the code of the plugin is in plugins/, and what the user saved for it is in instances/
+		fileOf := func(dir, name string) string {
+			if name == "config-override.json5" {
+				return filepath.Join(dir, trackerDir, "instances", "automedals", "default", name)
+			}
+			return filepath.Join(dir, trackerDir, "plugins", "automedals", name)
+		}
 		// a version with these files in the automedals plugin; without files, as released
 		makeVersion := func(t *testing.T, dir string, files map[string]string) {
 			t.Helper()
@@ -30,7 +37,7 @@ func TestZipWithAPluginThatAUserHasModified(t *testing.T) {
 				t.Fatal(err)
 			}
 			for name, content := range files {
-				writeScenarioFile(t, filepath.Join(dir, plugins, "automedals", name), content)
+				writeScenarioFile(t, fileOf(dir, name), content)
 			}
 		}
 		federation := filepath.Join(t.TempDir(), "federation")
@@ -73,7 +80,7 @@ func TestZipWithAPluginThatAUserHasModified(t *testing.T) {
 				check := func(version string, want map[string]string) {
 					t.Helper()
 					for name, content := range want {
-						if got, err := os.ReadFile(filepath.Join(installDir, version, plugins, "automedals", name)); err != nil || string(got) != content {
+						if got, err := os.ReadFile(fileOf(filepath.Join(installDir, version), name)); err != nil || string(got) != content {
 							t.Errorf("%s %s: got %q %v, want %q", version, name, got, err, content)
 						}
 					}
@@ -89,7 +96,7 @@ func TestZipWithAPluginThatAUserHasModified(t *testing.T) {
 				}
 				want := map[string]string{"config.js": tc.code, "config-override.json5": tc.settings}
 				check("70.1.0", want)
-				if helpers := filepath.Join(installDir, "70.1.0", plugins, "automedals", "helpers.data.js"); tc.code == "Ohio" {
+				if helpers := fileOf(filepath.Join(installDir, "70.1.0"), "helpers.data.js"); tc.code == "Ohio" {
 					if _, err := os.Stat(helpers); !os.IsNotExist(err) {
 						t.Errorf("the code of the zip must not be mixed with that of Ohio: %v", err)
 					}

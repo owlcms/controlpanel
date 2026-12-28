@@ -147,6 +147,7 @@ func TestSeparateTrackerRunsBesideTheBuiltinOneOnlyOnAnotherPort(t *testing.T) {
 func TestImportCopiesThePluginsOfTheBuiltinTracker(t *testing.T) {
 	dir := withInstalledVersions(t, "69.2.0", "70.0.0", "70.1.0")
 	writeTestFile(t, filepath.Join(dir, "70.0.0", "tracker", "plugins", "team", "config.js"), "mine")
+	writeTestFile(t, filepath.Join(dir, "70.0.0", "tracker", "instances", "team", "default", "config-override.json5"), "mine")
 	writeTestFile(t, filepath.Join(dir, "70.0.0", "tracker", "build", "old.js"), "old")
 	for _, version := range []string{"69.2.0", "70.0.0", "70.1.0"} {
 		writeTestJar(t, filepath.Join(dir, version, "owlcms.jar"), map[string]string{})
@@ -157,6 +158,9 @@ func TestImportCopiesThePluginsOfTheBuiltinTracker(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "70.1.0", "tracker", "plugins", "team", "config.js")); err != nil || string(got) != "mine" {
 		t.Fatalf("the user's plugin was not copied: %q %v", got, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "70.1.0", "tracker", "instances", "team", "default", "config-override.json5")); err != nil || string(got) != "mine" {
+		t.Fatalf("the user's settings were not copied: %q %v", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "70.1.0", "tracker", "build", "old.js")); !os.IsNotExist(err) {
 		t.Fatalf("the program of the old tracker must not be copied: %v", err)

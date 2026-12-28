@@ -72,7 +72,7 @@ func ConfirmImport(w fyne.Window, warning, oldVersion, newVersion string, plugin
 // version is selected. The table scrolls when it is higher than maxHeight.
 func trackerPluginsChoice(oldVersion, newVersion string, plugins []string, maxHeight float32) (fyne.CanvasObject, func() []string) {
 	explanation := widget.NewLabel("These tracker plugins are in both versions, but differ. Select the old version only for a plugin that you modified and want to keep.\n\n" +
-		"The settings and files of the old version, and the templates that you added, are always copied.")
+		"The settings that you saved and the files that you uploaded for the plugins are always copied.")
 	explanation.Wrapping = fyne.TextWrapWord
 
 	rows, keepOld := trackerPluginRows(oldVersion, newVersion, plugins)

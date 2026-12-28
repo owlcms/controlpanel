@@ -179,8 +179,8 @@ func UpdateRelease(existingVersion, targetVersion string, downloadProgress, extr
 	return result, nil
 }
 
-// copyUserFiles copies what belongs to the user from one version to another: plugins, or local for the versions of Tracker
-// that do not have plugins. Each is copied when it exists. It tells whether there was something to copy. choosePlugins
+// copyUserFiles copies what belongs to the user from one version to another: plugins and instances, or local for the versions
+// of Tracker that do not have them. Each is copied when it exists. It tells whether there was something to copy. choosePlugins
 // selects the plugins for which the version of sourceDir is kept; it is called before anything is copied.
 func copyUserFiles(sourceDir, destDir string, choosePlugins shared.ChooseTrackerPlugins) (bool, error) {
 	copied := false
@@ -192,6 +192,13 @@ func copyUserFiles(sourceDir, destDir string, choosePlugins shared.ChooseTracker
 		}
 		if err := shared.CopyTrackerPlugins(source, dest, keepOld); err != nil {
 			return copied, fmt.Errorf("copying plugins from %s: %w", sourceDir, err)
+		}
+		copied = true
+	}
+	source, dest = filepath.Join(sourceDir, "instances"), filepath.Join(destDir, "instances")
+	if info, err := os.Stat(source); err == nil && info.IsDir() {
+		if err := shared.CopyTrackerInstances(source, dest); err != nil {
+			return copied, fmt.Errorf("copying the settings of the plugins from %s: %w", sourceDir, err)
 		}
 		copied = true
 	}

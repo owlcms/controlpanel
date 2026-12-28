@@ -62,7 +62,7 @@ controlpanel owlcms> tracker
 controlpanel tracker> start 8096
 ```
 
-When a tracker plugin is in both the old and the new version but differs, `update` and `import` ask about each such plugin in turn. Answer no only for a plugin that you modified, to keep its old version. The settings, and the templates that you added, are copied from the old version in both cases.
+When a tracker plugin is in both the old and the new version but differs, `update` and `import` ask about each such plugin in turn. Answer no only for a plugin that you modified, to keep its old version. The settings that you saved and the files that you uploaded for the plugins are always copied.
 
 ```text
 controlpanel> tracker import 4.0.0 4.1.0

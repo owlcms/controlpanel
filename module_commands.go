@@ -417,7 +417,7 @@ func keepNewTrackerPlugins(out io.Writer) shared.ChooseTrackerPlugins {
 func askTrackerPlugins(readLine func() (string, bool), out io.Writer) shared.ChooseTrackerPlugins {
 	return func(plugins []string) ([]string, error) {
 		fmt.Fprintln(out, "These tracker plugins are in both versions, but differ. Answer no only for a plugin that you modified, to keep its old version.")
-		fmt.Fprintln(out, "The settings and files of the old version, and the templates that you added, are always copied.")
+		fmt.Fprintln(out, "The settings that you saved and the files that you uploaded for the plugins are always copied.")
 		var keepOld []string
 		for _, plugin := range plugins {
 			keepNew, err := askYes(readLine, out, fmt.Sprintf("%s: use the new version?", plugin))
