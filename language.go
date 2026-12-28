@@ -72,9 +72,8 @@ func createLanguageMenu(w fyne.Window, redraw func()) *fyne.Menu {
 				return
 			}
 			redraw()
-			translatedProgramRunning := owlcms.IsRunning() || tracker.IsRunning() || video.IsRunning()
-			if message := languageMessage(code, translatedProgramRunning); message != "" {
-				dialog.ShowInformation(i18n.T("Menu.Language"), message, w)
+			if owlcms.IsRunning() || tracker.IsRunning() || video.IsRunning() {
+				dialog.ShowInformation(i18n.T("Menu.Language"), i18n.T("Language.Restart"), w)
 			}
 		})
 		item.Checked = code == selected
@@ -100,17 +99,4 @@ func chooseLanguage(code string) error {
 		log.Printf("Failed to translate the texts of Fyne: %v", err)
 	}
 	return nil
-}
-
-// languageMessage tells what the chosen language does not change; empty when it
-// changes everything.
-func languageMessage(code string, programRunning bool) string {
-	var messages []string
-	if programRunning {
-		messages = append(messages, i18n.T("Language.Restart"))
-	}
-	if !i18n.IsDisplayed(code) {
-		messages = append(messages, i18n.T("Language.NotDisplayed"))
-	}
-	return strings.Join(messages, "\n\n")
 }

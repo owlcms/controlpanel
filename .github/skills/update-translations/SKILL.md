@@ -21,10 +21,10 @@ A git conflict in the workbook cannot be merged: take one version, and apply the
 
 ## Columns
 
-- Fill all the base languages: `en`, `es`, `fr`, `pt`, `ru`, `de`, `sv`, `da`, `fi`, `no`, `fo`, `hu`, `ro`, `pl`, `hy`, `he`, `ar`, `el`, `ja`, `zh_HANT`, `et`.
+- Fill all the base languages: `en`, `es`, `fr`, `pt`, `ru`, `de`, `sv`, `da`, `fi`, `no`, `fo`, `hu`, `ro`, `pl`, `hy`, `el`, `ja`, `zh_HANT`, `et`.
 - Leave a regional column (`en_CA`, `es_EC`, `fr_CA`...) empty when it would be the same as its base language, which is used instead.
 - Fill `fr_CA` when Canada uses another term: France `plateau`, Canada `session`; also `disques`/`plaques`, `modèle`/`gabarit`, `replay`/`reprise`, `score`/`pointage`.
-- `he` and `ar` are filled, but the program uses the language of the computer, or English, instead: Fyne does not order right-to-left text correctly when it has Latin words or numbers. See `notDisplayed` in the package.
+- Leave `he` and `ar` empty: an empty text is shown in English. Only `Language.Name` is filled: the Language menu shows it. Fyne does not order right-to-left text correctly when it has Latin words or numbers.
 
 ## Writing the Translations
 

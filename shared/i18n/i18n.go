@@ -36,11 +36,6 @@ const LocaleVariable = "OWLCMS_LOCALE"
 
 const english = "en"
 
-// notDisplayed lists the languages that are in the file but are not used by this
-// program. Fyne does not order the text of right-to-left languages correctly
-// when it contains Latin words or numbers.
-var notDisplayed = map[string]bool{"he": true, "ar": true}
-
 //go:embed translations.xlsx
 var workbook []byte
 
@@ -124,11 +119,6 @@ func Languages() []string {
 // it with another language: it is empty when the cell is empty.
 func Cell(language, key string) string {
 	return loaded()[language][key]
-}
-
-// IsDisplayed tells whether this program can show its texts in a language.
-func IsDisplayed(name string) bool {
-	return !notDisplayed[name]
 }
 
 // TranslateFyne gives Fyne our translations of the texts that it adds itself,
@@ -289,9 +279,6 @@ func (t table) closest(locale string) (string, bool) {
 	if name == "nb" || name == "nn" {
 		// the systems name the two forms of Norwegian
 		name = "no"
-	}
-	if notDisplayed[name] {
-		return "", false
 	}
 	candidates := []string{name + "_" + strings.ToUpper(script.String()), name}
 	if regionConfidence == language.Exact {

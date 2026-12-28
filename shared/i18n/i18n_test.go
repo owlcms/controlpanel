@@ -21,6 +21,11 @@ const moduleRoot = "../.."
 // completedByBase lists the columns that can stay empty: the base language is used.
 var completedByBase = []string{"en_US", "en_CA", "en_AU", "es_419", "es_ES", "es_SV", "es_EC", "fr_CA", "fr_FR"}
 
+// shownInEnglish lists the columns that are left empty, so that English is used:
+// Fyne does not order the text of right-to-left languages correctly when it
+// contains Latin words or numbers.
+var shownInEnglish = []string{"he", "ar"}
+
 var (
 	callPattern         = regexp.MustCompile(`\bi18n\.(?:T|Error|Cell)\(`)
 	literalPattern      = regexp.MustCompile(`\bi18n\.(?:(?:T|Error)\(|Cell\([^,()]+,)\s*"([^"\\]+)"`)
@@ -51,7 +56,7 @@ func TestEveryLanguageIsComplete(t *testing.T) {
 				t.Errorf("%s in %s has %v, English has %v", key, name, got, want)
 			}
 		}
-		if slices.Contains(completedByBase, name) {
+		if slices.Contains(completedByBase, name) || slices.Contains(shownInEnglish, name) {
 			continue
 		}
 		for key := range translations[english] {
@@ -158,14 +163,14 @@ func TestChooseLanguage(t *testing.T) {
 		{"", "es-MX", "es"},
 		{"", "es-EC", "es_EC"},
 		{"", "cs-CZ", "en"},
-		{"", "he-IL", "en"},
-		{"", "ar-EG", "en"},
+		{"", "he-IL", "he"},
+		{"", "ar-EG", "ar"},
 		{"", "", "en"},
 		{"fr", "de-DE", "fr"},
 		{"fr_CA", "de-DE", "fr_CA"},
 		{"zh_HANT", "de-DE", "zh_HANT"},
-		{"he", "de-DE", "de"},
-		{"ar", "", "en"},
+		{"he", "de-DE", "he"},
+		{"ar", "", "ar"},
 		{"xx", "de-DE", "de"},
 	} {
 		if got := translations.chooseLanguage(test.requested, test.system); got != test.want {
@@ -193,6 +198,18 @@ func TestTextsAreCompletedByBaseThenEnglish(t *testing.T) {
 	texts := translations.textsFor("fr_CA")
 	if texts["a"] != "a fr_CA" || texts["b"] != "b fr" || texts["c"] != "c en" {
 		t.Errorf("got %v", texts)
+	}
+}
+
+func TestRightToLeftLanguagesAreShownInEnglish(t *testing.T) {
+	translations := readTranslations(t)
+	for _, name := range shownInEnglish {
+		texts := translations.textsFor(translations.chooseLanguage(name, "de-DE"))
+		for key, want := range translations[english] {
+			if got := texts[key]; got != want && key != "Language.Name" {
+				t.Errorf("%s in %s: got %q, want %q", key, name, got, want)
+			}
+		}
 	}
 }
 

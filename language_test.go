@@ -82,24 +82,6 @@ func TestSavedLanguageIsInherited(t *testing.T) {
 	}
 }
 
-func TestLanguageMessageOnlyWhenSomethingIsNotChanged(t *testing.T) {
-	restart, notDisplayed := i18n.T("Language.Restart"), i18n.T("Language.NotDisplayed")
-	for _, tt := range []struct {
-		code    string
-		running bool
-		want    string
-	}{
-		{"es", false, ""},
-		{"es", true, restart},
-		{"he", false, notDisplayed},
-		{"he", true, restart + "\n\n" + notDisplayed},
-	} {
-		if got := languageMessage(tt.code, tt.running); got != tt.want {
-			t.Errorf("%s, running %v: got %q, want %q", tt.code, tt.running, got, tt.want)
-		}
-	}
-}
-
 func TestChoosingALanguageRedrawsTheWindow(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CONTROLPANEL_INSTALLDIR", dir)
