@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 )
@@ -157,10 +158,10 @@ func TestSelectOldTrackerPlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// one plugin differs: all those in both versions are listed
+	// one plugin differs: only that one is listed
 	dest := pluginsFolder(t, map[string]string{"a/config.js": "1", "b/config.js": "2"})
 	_, err := SelectOldTrackerPlugins(source, dest, func(plugins []string) ([]string, error) {
-		if !reflect.DeepEqual(plugins, []string{"a", "b"}) {
+		if !reflect.DeepEqual(plugins, []string{"b"}) {
 			t.Fatalf("asked about %v", plugins)
 		}
 		return nil, ErrTrackerPluginsCancelled
@@ -210,8 +211,9 @@ func TestTrackerPluginRows(t *testing.T) {
 	if got := keepOld(); got != nil {
 		t.Fatalf("the new versions are checked by default, got %v", got)
 	}
-	// three headers, then name, new, old
-	newCheck, oldCheck := rows.Objects[7].(*widget.Check), rows.Objects[8].(*widget.Check)
+	// the titles, then name, new and old for each plugin
+	cells := rows.Objects[1].(*fyne.Container).Objects
+	newCheck, oldCheck := cells[4].(*widget.Check), cells[5].(*widget.Check)
 	oldCheck.SetChecked(true)
 	if newCheck.Checked || !reflect.DeepEqual(keepOld(), []string{"books"}) {
 		t.Fatalf("new=%v keepOld=%v", newCheck.Checked, keepOld())
@@ -219,5 +221,44 @@ func TestTrackerPluginRows(t *testing.T) {
 	oldCheck.SetChecked(false)
 	if !newCheck.Checked || keepOld() != nil {
 		t.Fatalf("new=%v keepOld=%v", newCheck.Checked, keepOld())
+	}
+}
+
+func TestConfirmImport(t *testing.T) {
+	test.NewTempApp(t)
+	for name, plugins := range map[string][]string{"without plugins": nil, "with plugins": {"OBS", "books"}} {
+		t.Run(name, func(t *testing.T) {
+			w := test.NewTempWindow(t, widget.NewLabel(""))
+			w.Resize(fyne.NewSize(1000, 600))
+			var choose ChooseTrackerPlugins
+			ConfirmImport(w, "warning", "70.0.0", "70.1.0", plugins, func(chosen ChooseTrackerPlugins) { choose = chosen })
+			var checks []*widget.Check
+			var confirm *widget.Button
+			for _, object := range test.LaidOutObjects(w.Canvas().Overlays().Top()) {
+				switch object := object.(type) {
+				case *widget.Check:
+					checks = append(checks, object)
+				case *widget.Button:
+					if object.Text == "Import" {
+						confirm = object
+					}
+				}
+			}
+			if len(checks) != 2*len(plugins) || confirm == nil {
+				t.Fatalf("%d boxes, button %v", len(checks), confirm)
+			}
+			var want []string
+			if len(plugins) > 0 {
+				checks[3].SetChecked(true) // the old version of the second plugin
+				want = []string{"books"}
+			}
+			test.Tap(confirm)
+			if choose == nil {
+				t.Fatal("the import was not confirmed")
+			}
+			if got, err := choose(plugins); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %v %v, want %v", got, err, want)
+			}
+		})
 	}
 }

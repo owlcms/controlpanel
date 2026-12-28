@@ -389,9 +389,9 @@ func TestImportAsksAboutEachTrackerPlugin(t *testing.T) {
 		obs, books string
 		wantOutput string
 	}{
-		"one of each":      {replInvocation{interactive: true}, "tracker import 4.0.0 4.1.0\nwhat\nno\n\nexit\n", "old", "new", "books: use the new version? [Y/n] "},
+		"one of each":      {replInvocation{interactive: true}, "tracker import 4.0.0 4.1.0\nwhat\nno\n\nexit\n", "old", "new", "OBS: use the new version? [Y/n] books: use the new version? [Y/n] tracker "},
 		"end of the input": {replInvocation{interactive: true}, "tracker import 4.0.0 4.1.0\nn\n", "new", "new", "cancelled"},
-		"batch":            {replInvocation{batchFile: "-"}, "tracker import 4.0.0 4.1.0\ncontext\n", "new", "new", "new version kept with the old settings: OBS, books"},
+		"batch":            {replInvocation{batchFile: "-"}, "tracker import 4.0.0 4.1.0\ncontext\n", "new", "new", "new version kept with the old settings: OBS, books\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			installDir := t.TempDir()
@@ -403,7 +403,11 @@ func TestImportAsksAboutEachTrackerPlugin(t *testing.T) {
 				return filepath.Join(installDir, version, "plugins", name, "config.js")
 			}
 			for version, content := range map[string]string{"4.0.0": "old", "4.1.0": "new"} {
-				for _, name := range []string{"OBS", "books"} {
+				for _, name := range []string{"OBS", "books", "same"} {
+					content := content
+					if name == "same" {
+						content = "same"
+					}
 					if err := os.MkdirAll(filepath.Dir(plugin(version, name)), 0o755); err != nil {
 						t.Fatal(err)
 					}

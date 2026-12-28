@@ -178,6 +178,11 @@ func UpdateRelease(existingVersion, targetVersion string, progress shared.Progre
 	return result, nil
 }
 
+// builtinTrackerPlugins returns the plugins folder of the tracker built into a version.
+func builtinTrackerPlugins(version string) string {
+	return filepath.Join(installDir, version, builtinTrackerDir, "plugins")
+}
+
 // ImportDataAndConfig migrates local data/config from sourceVersion to destVersion. choosePlugins selects the plugins of the
 // built-in tracker for which the version of sourceVersion is kept; it is called before anything is copied.
 func ImportDataAndConfig(sourceVersion, destVersion string, choosePlugins shared.ChooseTrackerPlugins) (ActionResult, error) {
@@ -196,8 +201,7 @@ func ImportDataAndConfig(sourceVersion, destVersion string, choosePlugins shared
 		return ActionResult{}, fmt.Errorf("destination version %q is not a directory", destVersion)
 	}
 
-	sourcePlugins := filepath.Join(sourceDir, builtinTrackerDir, "plugins")
-	destPlugins := filepath.Join(destDir, builtinTrackerDir, "plugins")
+	sourcePlugins, destPlugins := builtinTrackerPlugins(sourceVersion), builtinTrackerPlugins(destVersion)
 	copyPlugins := hasBuiltinTracker(destVersion)
 	var keepOldPlugins []string
 	if copyPlugins {

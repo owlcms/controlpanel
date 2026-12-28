@@ -407,7 +407,7 @@ func copyFilePath(src, dst string) error {
 // keepNewTrackerPlugins answers for a batch, where there is nobody to ask: the new version of the plugins is kept.
 func keepNewTrackerPlugins(out io.Writer) shared.ChooseTrackerPlugins {
 	return func(plugins []string) ([]string, error) {
-		fmt.Fprintf(out, "tracker plugins present in both versions, new version kept with the old settings: %s\n", strings.Join(plugins, ", "))
+		fmt.Fprintf(out, "tracker plugins that differ, new version kept with the old settings: %s\n", strings.Join(plugins, ", "))
 		return nil, nil
 	}
 }
@@ -416,7 +416,7 @@ func keepNewTrackerPlugins(out io.Writer) shared.ChooseTrackerPlugins {
 // which cancels the command.
 func askTrackerPlugins(readLine func() (string, bool), out io.Writer) shared.ChooseTrackerPlugins {
 	return func(plugins []string) ([]string, error) {
-		fmt.Fprintln(out, "These tracker plugins are in both versions. Answer no only for a plugin that you modified, to keep its old version.")
+		fmt.Fprintln(out, "These tracker plugins are in both versions, but differ. Answer no only for a plugin that you modified, to keep its old version.")
 		fmt.Fprintln(out, "The settings and files of the old version, and the templates that you added, are always copied.")
 		var keepOld []string
 		for _, plugin := range plugins {

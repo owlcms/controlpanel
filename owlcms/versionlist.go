@@ -305,53 +305,59 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 					return
 				}
 
-				// Show warning about destructive operation
-				warningMsg := fmt.Sprintf("⚠️ WARNING: Import Process\n\n"+
-					"This will:\n"+
-					"1. Replace any local files in version %s (any changes you made directly in version %s will be LOST)\n"+
-					"2. Copy local additions and modifications from version %s (skipping files that match the distribution)\n\n"+
-					"Do you want to continue?", version, version, sourceVersion)
-
-				dialog.ShowConfirm("Confirm Import",
-					warningMsg,
-					func(confirmed bool) {
-						if !confirmed {
+				go func() {
+					// a version without a tracker does not get plugins
+					var plugins []string
+					var err error
+					if hasBuiltinTracker(version) {
+						plugins, err = shared.TrackerPluginsToChoose(builtinTrackerPlugins(sourceVersion), builtinTrackerPlugins(version))
+					}
+					fyne.Do(func() {
+						if err != nil {
+							dialog.ShowError(err, w)
 							return
 						}
-
-						choosePlugins := shared.AskTrackerPlugins(w, sourceVersion, version)
-						var runImport func()
-						runImport = func() {
-							go func() {
-								res, err := ImportDataAndConfig(sourceVersion, version, choosePlugins)
-								fyne.Do(func() {
-									if errors.Is(err, shared.ErrTrackerPluginsCancelled) {
-										return
-									}
-									if err != nil {
-										if showFileInUseRecovery(err, w, runImport) {
-											return
-										}
-										log.Printf("Error while processing local files: %v\n", err)
-										dialog.ShowError(fmt.Errorf("failed to process local files: %w", err), w)
-										return
-									}
-									msg := fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version)
-									if res.MigrationReportPath != "" {
-										showMigrationReportDialog("Import Complete", msg, res.MigrationReportPath, w)
-										return
-									}
-									dialog.ShowInformation("Import Complete", msg, w)
-								})
-							}()
-						}
-						runImport()
-					},
-					w)
+						shared.ConfirmImport(w, importWarning(sourceVersion, version), sourceVersion, version, plugins, func(choosePlugins shared.ChooseTrackerPlugins) {
+							runImport(sourceVersion, version, choosePlugins, w)
+						})
+					})
+				}()
 			},
 			w)
 	}
 	buttonContainer.Add(container.NewPadded(importButton))
+}
+
+// importWarning tells what an import replaces.
+func importWarning(sourceVersion, version string) string {
+	return fmt.Sprintf("⚠️ WARNING: Import Process\n\n"+
+		"This will:\n"+
+		"1. Replace the database and the settings of version %s with those of version %s\n"+
+		"2. Replace any local files in version %s (any changes you made directly in version %s will be LOST)\n"+
+		"3. Copy local additions and modifications from version %s (skipping files that match the distribution)",
+		version, sourceVersion, version, version, sourceVersion)
+}
+
+func runImport(sourceVersion, version string, choosePlugins shared.ChooseTrackerPlugins, w fyne.Window) {
+	go func() {
+		res, err := ImportDataAndConfig(sourceVersion, version, choosePlugins)
+		fyne.Do(func() {
+			if err != nil {
+				if showFileInUseRecovery(err, w, func() { runImport(sourceVersion, version, choosePlugins, w) }) {
+					return
+				}
+				log.Printf("Error while processing local files: %v\n", err)
+				dialog.ShowError(fmt.Errorf("failed to process local files: %w", err), w)
+				return
+			}
+			msg := fmt.Sprintf("Successfully imported data and config from version %s to version %s", sourceVersion, version)
+			if res.MigrationReportPath != "" {
+				showMigrationReportDialog("Import Complete", msg, res.MigrationReportPath, w)
+				return
+			}
+			dialog.ShowInformation("Import Complete", msg, w)
+		})
+	}()
 }
 
 func showMigrationReportDialog(title, message, reportPath string, w fyne.Window) {

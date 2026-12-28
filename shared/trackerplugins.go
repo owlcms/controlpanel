@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -28,29 +27,29 @@ const (
 // ErrTrackerPluginsCancelled is returned when the user does not say which version of the plugins to keep.
 var ErrTrackerPluginsCancelled = errors.New("cancelled: the plugins to keep were not selected")
 
-// ChooseTrackerPlugins receives the plugins that are in both the old and the new version, and returns those for which
-// the old version is kept. It is called from a worker.
+// ChooseTrackerPlugins receives the plugins that are in both the old and the new version but differ, and returns those
+// for which the old version is kept. It is called from a worker.
 type ChooseTrackerPlugins func(plugins []string) (keepOld []string, err error)
 
-// SelectOldTrackerPlugins returns the plugins for which the old version is kept. choose is called only when at least
-// one plugin present in both folders differs; without choose, the new version of every plugin is kept.
+// SelectOldTrackerPlugins returns the plugins for which the old version is kept. choose is called only when there
+// are plugins to choose (see TrackerPluginsToChoose); without choose, the new version of every plugin is kept.
 func SelectOldTrackerPlugins(oldPlugins, newPlugins string, choose ChooseTrackerPlugins) ([]string, error) {
-	common, differ, err := commonTrackerPlugins(oldPlugins, newPlugins)
+	differing, err := TrackerPluginsToChoose(oldPlugins, newPlugins)
 	if err != nil {
 		return nil, fmt.Errorf("comparing the plugins: %w", err)
 	}
-	if !differ {
+	if len(differing) == 0 {
 		return nil, nil
 	}
 	if choose == nil {
-		log.Printf("Keeping the new version of the plugins present in both versions: %s", strings.Join(common, ", "))
+		log.Printf("Keeping the new version of the plugins that differ: %v", differing)
 		return nil, nil
 	}
-	keepOld, err := choose(common)
+	keepOld, err := choose(differing)
 	if err != nil {
 		return nil, err
 	}
-	log.Printf("Plugins present in both versions: %s; old version kept for: [%s]", strings.Join(common, ", "), strings.Join(keepOld, ", "))
+	log.Printf("Plugins that differ: %v; old version kept for: %v", differing, keepOld)
 	return keepOld, nil
 }
 
@@ -176,40 +175,41 @@ func removeReplacedInstances(dest string, files []string) error {
 	return nil
 }
 
-// commonTrackerPlugins returns the plugins whose code is in both folders, and whether the code of any of them differs.
-func commonTrackerPlugins(oldPlugins, newPlugins string) (common []string, differ bool, err error) {
-	entries, err := os.ReadDir(oldPlugins)
+// TrackerPluginsToChoose returns the plugins whose code is in both folders and is not the same. The settings and files of
+// the user do not count.
+func TrackerPluginsToChoose(oldPlugins, newPlugins string) ([]string, error) {
+	entries, err := os.ReadDir(oldPlugins) // sorted by name
 	if os.IsNotExist(err) {
-		return nil, false, nil
+		return nil, nil
 	} else if err != nil {
-		return nil, false, err
+		return nil, err
 	}
+	var differing []string
 	for _, entry := range entries {
 		if entry.Name() == trackerPluginsPages {
 			continue
 		}
-		oldCode, err := pluginFolderCode(filepath.Join(oldPlugins, entry.Name()))
+		oldFolder, newFolder := filepath.Join(oldPlugins, entry.Name()), filepath.Join(newPlugins, entry.Name())
+		oldCode, err := pluginFolderCode(oldFolder)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
-		newCode, err := pluginFolderCode(filepath.Join(newPlugins, entry.Name()))
+		newCode, err := pluginFolderCode(newFolder)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		if !hasPluginCode(oldCode) || !hasPluginCode(newCode) {
 			continue
 		}
-		common = append(common, entry.Name())
-		if !differ {
-			same, err := samePluginFiles(filepath.Join(oldPlugins, entry.Name()), oldCode, filepath.Join(newPlugins, entry.Name()), newCode)
-			if err != nil {
-				return nil, false, err
-			}
-			differ = !same
+		identical, err := samePluginFiles(oldFolder, oldCode, newFolder, newCode)
+		if err != nil {
+			return nil, err
+		}
+		if !identical {
+			differing = append(differing, entry.Name())
 		}
 	}
-	sort.Strings(common)
-	return common, differ, nil
+	return differing, nil
 }
 
 // pluginFolderCode returns the files delivered with a plugin; none when folder is missing or is not a folder.
