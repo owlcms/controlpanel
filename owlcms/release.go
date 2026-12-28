@@ -2,6 +2,7 @@ package owlcms
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,11 +153,11 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 
 	if w != nil {
 		progressBar = widget.NewProgressBar()
-		messageLabel = widget.NewLabel(fmt.Sprintf("Downloading OWLCMS %s...", downloadVersion))
+		messageLabel = widget.NewLabel(i18n.T("Install.Downloading", "OWLCMS "+downloadVersion))
 		progressContent := container.NewVBox(messageLabel, progressBar)
 		progressDialog = dialog.NewCustom(
-			"Installing OWLCMS",
-			"Please wait...",
+			i18n.T("Install.Installing", "OWLCMS"),
+			i18n.T("Common.PleaseWait"),
 			progressContent,
 			w)
 		progressDialog.Show()
@@ -183,7 +184,7 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 				if w != nil {
 					fyne.Do(func() {
 						progressBar.SetValue(progress)
-						messageLabel.SetText(fmt.Sprintf("Downloading OWLCMS %s... %.1f%%", downloadVersion, progress*100))
+						messageLabel.SetText(i18n.T("Install.Downloading", "OWLCMS "+downloadVersion) + fmt.Sprintf(" %.1f%%", progress*100))
 						messageLabel.Refresh()
 					})
 				} else {
@@ -199,7 +200,7 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 			if w != nil {
 				installErr := err
 				fyne.Do(func() {
-					dialog.ShowError(installErr, w)
+					shared.ShowError(installErr, w)
 				})
 			} else {
 				log.Printf("Error: %v", err)
@@ -209,25 +210,21 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 
 		if w != nil {
 			fyne.Do(func() {
-				messageLabel.SetText("Extracting files...")
+				messageLabel.SetText(i18n.T("Install.ExtractingFiles"))
 				messageLabel.Refresh()
 			})
 		}
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true, Node: true})
 
-		message := fmt.Sprintf(
-			"Successfully installed OWLCMS version %s\n\n"+
-				"Location: %s\n\n"+
-				"The program files have been extracted to the above directory.",
-			result.Version, result.Path)
+		message := i18n.T("Install.CompleteText", "OWLCMS "+result.Version) + "\n\n" + result.Path
 
 		log.Printf("Download and extraction complete for version %s, showing dialog", result.Version)
 		if w != nil {
 			fyne.Do(func() {
-				dialog.ShowInformation("Installation Complete", message, w)
+				dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 				if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
-					dialog.ShowError(runtimeErr, w)
+					shared.ShowError(runtimeErr, w)
 				}
 				_ = isInitialDownload // keep parameter stable even if caller distinguishes paths
 				HideDownloadables()
@@ -291,9 +288,9 @@ func normalizeExtractedDir(extractPath string) error {
 // releasesPageLink opens the GitHub page listing the releases of the same kind as version.
 func releasesPageLink(version string) *widget.Hyperlink {
 	if containsPreReleaseTag(version) {
-		return shared.NewAllReleasesLink("Show all prereleases", "https://github.com/owlcms/prereleases/releases")
+		return shared.NewAllReleasesLink(i18n.T("Tab.AllPrereleases"), "https://github.com/owlcms/prereleases/releases")
 	}
-	return shared.NewAllReleasesLink("Show all releases", "https://github.com/owlcms/releases/releases")
+	return shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), "https://github.com/owlcms/releases/releases")
 }
 
 // GetReleaseTagURL returns the GitHub releases/tag URL for the given version string,
@@ -306,8 +303,8 @@ func GetReleaseTagURL(version string) string {
 }
 
 func confirmAndDownloadVersion(version string, w fyne.Window) {
-	dialog.ShowConfirm("Confirm Download",
-		fmt.Sprintf("Do you want to download and install OWLCMS version %s?", version),
+	dialog.ShowConfirm(i18n.T("Install.ConfirmDownload"),
+		i18n.T("Install.ConfirmDownloadText", "OWLCMS "+version),
 		func(ok bool) {
 			if ok {
 				shared.PromptForInstallVersionName(installDir, version, w, func(newVersion string) {
@@ -322,12 +319,12 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 	selectWidget := widget.NewSelect([]string{}, func(selected string) {
 		confirmAndDownloadVersion(selected, w)
 	})
-	selectWidget.PlaceHolder = "Choose a release to download"
+	selectWidget.PlaceHolder = i18n.T("Install.ChooseRelease")
 
 	// IMPORTANT: The release dropdown is rebuilt at runtime (e.g. via setOwlcmsTabModeInstalled).
 	// If the checkbox were a singleton, its callback could capture an old select widget.
 	// Always create a new checkbox bound to THIS select widget.
-	prereleaseCheckbox = widget.NewCheck("Show Prereleases", func(checked bool) {
+	prereleaseCheckbox = widget.NewCheck(i18n.T("Install.ShowPrereleases"), func(checked bool) {
 		showPrereleases = checked
 		// Refetch so OWLCMS can include the separate prerelease repository when enabled.
 		go func() {
@@ -380,7 +377,7 @@ func installDefault(w fyne.Window, usePrerelease bool) {
 	// Before installing, ensure Java runtime is available. Delegate to shared helper
 	// which will call the package-local `checkJava` implementation.
 	if err := EnsureParentEnvDefaults(); err != nil {
-		dialog.ShowError(fmt.Errorf("failed to initialize env.properties: %w", err), w)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
 		return
 	}
 	ver := GetTemurinVersion()

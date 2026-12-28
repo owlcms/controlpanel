@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -348,7 +349,7 @@ func StripAccents(s string) string {
 // buttonContainer is the container to add the button to.
 // onSuccess is called after successful duplication with the new version name.
 func CreateDuplicateButton(installDir, version string, w fyne.Window, buttonContainer *fyne.Container, onSuccess func(newVersion string)) {
-	duplicateButton := widget.NewButton("Duplicate", nil)
+	duplicateButton := widget.NewButton(i18n.T("Common.Duplicate"), nil)
 	duplicateButton.OnTapped = func() {
 		ShowDuplicateVersionDialog(installDir, version, w, onSuccess)
 	}
@@ -362,7 +363,7 @@ func CreateDuplicateButton(installDir, version string, w fyne.Window, buttonCont
 // buttonContainer is the container to add the button to.
 // onSuccess is called after successful rename with the new version name.
 func CreateRenameButton(installDir, version string, w fyne.Window, buttonContainer *fyne.Container, onSuccess func(newVersion string)) {
-	renameButton := widget.NewButton("Rename", nil)
+	renameButton := widget.NewButton(i18n.T("Common.Rename"), nil)
 	renameButton.OnTapped = func() {
 		ShowRenameVersionDialog(installDir, version, w, onSuccess)
 	}
@@ -377,7 +378,7 @@ func CreateRenameButton(installDir, version string, w fyne.Window, buttonContain
 func ShowRenameVersionDialog(installDir, version string, w fyne.Window, onSuccess func(newVersion string)) {
 	// Create entry widget for the new build identifier
 	buildEntry := widget.NewEntry()
-	buildEntry.SetPlaceHolder("e.g., test, backup, 1, myversion")
+	buildEntry.SetPlaceHolder(i18n.T("Version.NameExample"))
 	buildEntry.SetText(GetCurrentBuildString(version))
 
 	// Variable to hold the dialog so we can close it from ENTER handler
@@ -391,20 +392,20 @@ func ShowRenameVersionDialog(installDir, version string, w fyne.Window, onSucces
 		if newBuild != "" {
 			sanitizedBuild := SanitizeVersionBuild(newBuild)
 			if sanitizedBuild == "" {
-				dialog.ShowError(fmt.Errorf("build identifier '%s' becomes empty after sanitization", newBuild), w)
+				ShowError(i18n.Error("Version.NameUnusable", newBuild), w)
 				return
 			}
 
 			// Validate using our extended metadata rules (allows Unicode; bans only filesystem-forbidden chars)
 			if err := ValidateMetadata(sanitizedBuild); err != nil {
-				dialog.ShowError(fmt.Errorf("invalid build identifier '%s': %w", newBuild, err), w)
+				ShowError(i18n.Error("Version.InvalidName", err), w)
 				return
 			}
 		}
 
 		newVersion, err := RenameVersion(installDir, version, newBuild)
 		if err != nil {
-			dialog.ShowError(fmt.Errorf("failed to rename version: %w", err), w)
+			ShowError(i18n.Error("Version.RenameFailed", err), w)
 			return
 		}
 
@@ -412,8 +413,8 @@ func ShowRenameVersionDialog(installDir, version string, w fyne.Window, onSucces
 			d.Hide()
 		}
 
-		dialog.ShowInformation("Rename Complete",
-			fmt.Sprintf("Successfully renamed %s to %s", version, newVersion), w)
+		dialog.ShowInformation(i18n.T("Version.RenameDone"),
+			i18n.T("Version.RenameDoneText", version, newVersion), w)
 
 		if onSuccess != nil {
 			onSuccess(newVersion)
@@ -426,11 +427,11 @@ func ShowRenameVersionDialog(installDir, version string, w fyne.Window, onSucces
 	}
 
 	// Create the form content with label on left, entry on right
-	label := widget.NewLabel("New Name")
+	label := widget.NewLabel(i18n.T("Version.NewName"))
 	entryContainer := container.NewGridWrap(fyne.NewSize(300, 35), buildEntry)
 	formRow := container.NewHBox(label, entryContainer)
 
-	noteLabel := widget.NewLabel("Note: Unicode letters, digits, '.', and '-' are allowed; spaces become '.' and other characters are stripped")
+	noteLabel := widget.NewLabel(i18n.T("Version.NameNote"))
 	noteLabel.TextStyle = fyne.TextStyle{Italic: true}
 
 	content := container.NewVBox(
@@ -439,7 +440,7 @@ func ShowRenameVersionDialog(installDir, version string, w fyne.Window, onSucces
 	)
 
 	// Create custom dialog
-	d = dialog.NewCustomConfirm("Rename Version", "Rename", "Cancel", content,
+	d = dialog.NewCustomConfirm(i18n.T("Version.RenameTitle"), i18n.T("Common.Rename"), i18n.T("Fyne.Cancel"), content,
 		func(ok bool) {
 			if !ok {
 				return
@@ -464,7 +465,7 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 
 	// Create entry widget for the new build identifier
 	buildEntry := widget.NewEntry()
-	buildEntry.SetPlaceHolder("e.g., test, backup, copy")
+	buildEntry.SetPlaceHolder(i18n.T("Version.NameExample"))
 	buildEntry.SetText(suggestedBuild)
 
 	// Variable to hold the dialog so we can close it from ENTER handler
@@ -476,11 +477,11 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 	progressBar.Hide()
 
 	// Create the form content with label on left, entry on right
-	label := widget.NewLabel("New Name")
+	label := widget.NewLabel(i18n.T("Version.NewName"))
 	entryContainer := container.NewGridWrap(fyne.NewSize(300, 35), buildEntry)
 	formRow := container.NewHBox(label, entryContainer)
 
-	noteLabel := widget.NewLabel("Note: Unicode letters, digits, '.', and '-' are allowed; spaces become '.' and other characters are stripped")
+	noteLabel := widget.NewLabel(i18n.T("Version.NameNote"))
 	noteLabel.TextStyle = fyne.TextStyle{Italic: true}
 
 	// Variables to hold buttons so we can modify them
@@ -495,13 +496,13 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 		if newBuild != "" {
 			sanitizedBuild := SanitizeVersionBuild(newBuild)
 			if sanitizedBuild == "" {
-				dialog.ShowError(fmt.Errorf("build identifier '%s' becomes empty after sanitization", newBuild), w)
+				ShowError(i18n.Error("Version.NameUnusable", newBuild), w)
 				return
 			}
 
 			// Validate using our extended metadata rules (allows Unicode; bans only filesystem-forbidden chars)
 			if err := ValidateMetadata(sanitizedBuild); err != nil {
-				dialog.ShowError(fmt.Errorf("invalid build identifier '%s': %w", newBuild, err), w)
+				ShowError(i18n.Error("Version.InvalidName", err), w)
 				return
 			}
 		}
@@ -512,7 +513,7 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 		buildEntry.Disable()
 
 		// Show progress message
-		statusLabel.SetText("Duplicating...")
+		statusLabel.SetText(i18n.T("Version.Duplicating"))
 		statusLabel.Refresh()
 		progressBar.SetValue(0)
 		progressBar.Show()
@@ -532,20 +533,20 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 					buildEntry.Enable()
 					duplicateBtn.Enable()
 					cancelBtn.Enable()
-					dialog.ShowError(fmt.Errorf("failed to duplicate version: %w", err), w)
+					ShowError(i18n.Error("Version.DuplicateFailed", err), w)
 					return
 				}
 
 				// Show success message
 				progressBar.SetValue(1)
-				statusLabel.SetText(fmt.Sprintf("Successfully created %s as a duplicate of %s", newVersion, version))
+				statusLabel.SetText(i18n.T("Version.DuplicateDone", newVersion, version))
 
 				// Hide the form fields and note
 				formRow.Hide()
 				noteLabel.Hide()
 
 				// Change button to "Close"
-				duplicateBtn.SetText("Close")
+				duplicateBtn.SetText(i18n.T("Common.Close"))
 				duplicateBtn.OnTapped = func() {
 					if d != nil {
 						d.Hide()
@@ -572,10 +573,10 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 	)
 
 	// Create buttons manually to control dialog closing behavior
-	duplicateBtn = widget.NewButton("Duplicate", func() {
+	duplicateBtn = widget.NewButton(i18n.T("Common.Duplicate"), func() {
 		doDuplicate()
 	})
-	cancelBtn = widget.NewButton("Cancel", func() {
+	cancelBtn = widget.NewButton(i18n.T("Fyne.Cancel"), func() {
 		if d != nil {
 			d.Hide()
 		}
@@ -593,7 +594,7 @@ func ShowDuplicateVersionDialog(installDir, version string, w fyne.Window, onSuc
 	)
 
 	// Create custom dialog that won't auto-close
-	d = dialog.NewCustomWithoutButtons("Duplicate Version", dialogContent, w)
+	d = dialog.NewCustomWithoutButtons(i18n.T("Version.DuplicateTitle"), dialogContent, w)
 	d.Show()
 
 	// Focus the entry widget after showing dialog
@@ -618,17 +619,17 @@ func PromptForInstallVersionName(installDir, version string, w fyne.Window, onCo
 	suggestedBuild := ResolveCollisionForBuild(installDir, baseVersion, currentBuild)
 
 	buildEntry := widget.NewEntry()
-	buildEntry.SetPlaceHolder("e.g., test, backup, 1, myversion")
+	buildEntry.SetPlaceHolder(i18n.T("Version.NameExample"))
 	buildEntry.SetText(suggestedBuild)
 
-	message := widget.NewLabel("This version name already exists. Please enter a new build identifier to install this copy.")
+	message := widget.NewLabel(i18n.T("Version.ExistsText"))
 	message.Wrapping = fyne.TextWrapWord
 
-	label := widget.NewLabel("New Name")
+	label := widget.NewLabel(i18n.T("Version.NewName"))
 	entryContainer := container.NewGridWrap(fyne.NewSize(300, 35), buildEntry)
 	formRow := container.NewHBox(label, entryContainer)
 
-	noteLabel := widget.NewLabel("Note: Unicode allowed in metadata, but no filesystem-forbidden characters (< > : \" / \\ | ? *)")
+	noteLabel := widget.NewLabel(i18n.T("Version.MetadataNote"))
 	noteLabel.Wrapping = fyne.TextWrapWord
 	noteLabel.TextStyle = fyne.TextStyle{Italic: true}
 
@@ -642,20 +643,20 @@ func PromptForInstallVersionName(installDir, version string, w fyne.Window, onCo
 	confirm := func() {
 		newBuild := strings.TrimSpace(buildEntry.Text)
 		if newBuild == "" {
-			dialog.ShowError(fmt.Errorf("new name cannot be empty"), w)
+			ShowError(i18n.Error("Version.NameRequired"), w)
 			return
 		}
 
 		// Validate metadata (allows Unicode, bans forbidden chars)
 		if err := ValidateMetadata(newBuild); err != nil {
-			dialog.ShowError(fmt.Errorf("invalid metadata: %w", err), w)
+			ShowError(i18n.Error("Version.InvalidName", err), w)
 			return
 		}
 
 		testVersion := fmt.Sprintf("%s+%s", baseVersion, newBuild)
 
 		if _, err := os.Stat(filepath.Join(installDir, testVersion)); err == nil {
-			dialog.ShowError(fmt.Errorf("version %s already exists", testVersion), w)
+			ShowError(i18n.Error("Version.Exists", testVersion), w)
 			return
 		}
 
@@ -669,7 +670,7 @@ func PromptForInstallVersionName(installDir, version string, w fyne.Window, onCo
 		confirm()
 	}
 
-	d = dialog.NewCustomConfirm("Rename Version", "Continue", "Cancel", content, func(ok bool) {
+	d = dialog.NewCustomConfirm(i18n.T("Version.RenameTitle"), i18n.T("Common.Continue"), i18n.T("Fyne.Cancel"), content, func(ok bool) {
 		if !ok {
 			return
 		}

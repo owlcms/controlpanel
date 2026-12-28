@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"log"
@@ -85,10 +86,10 @@ func (runtimes Runtimes) Describe() string {
 	if runtimes.FFmpeg {
 		names = append(names, "FFmpeg "+ffmpegReleaseBranch)
 	}
-	if len(names) > 2 {
-		return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	if len(names) < 2 {
+		return strings.Join(names, "")
 	}
-	return strings.Join(names, " and ")
+	return i18n.T("Common.And", strings.Join(names[:len(names)-1], ", "), names[len(names)-1])
 }
 
 // RuntimeStage tells what the installation of a runtime is doing. Fraction is the part done, from 0 to 1, or negative
@@ -104,12 +105,12 @@ func DownloadStage(name string, downloaded, total int64) RuntimeStage {
 	if total > 0 {
 		fraction = float64(downloaded) / float64(total)
 	}
-	return RuntimeStage{Text: fmt.Sprintf("Downloading %s... %.0f%%", name, 100*fraction), Fraction: fraction}
+	return RuntimeStage{Text: i18n.T("Install.Downloading", name) + fmt.Sprintf(" %.0f%%", 100*fraction), Fraction: fraction}
 }
 
 // ExtractStage is the second stage of an installation, which can take much longer than the download.
 func ExtractStage(name string) RuntimeStage {
-	return RuntimeStage{Text: fmt.Sprintf("Extracting %s... (be patient)", name), Fraction: -1}
+	return RuntimeStage{Text: i18n.T("Install.Extracting", name), Fraction: -1}
 }
 
 // EnsureNode returns a Node.js program that is recent enough, downloading the latest LTS release when there is none.

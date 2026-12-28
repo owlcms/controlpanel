@@ -1,6 +1,7 @@
 package javacheck
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -61,7 +62,7 @@ func CheckJava(statusLabel *widget.Label) error {
 	// 	}
 	// }
 	fmt.Println("Suitable Java not found. Downloading Java...")
-	statusLabel.SetText("Downloading a local copy of the Java language runtime.")
+	statusLabel.SetText(i18n.T("Java.Downloading"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 
@@ -70,7 +71,7 @@ func CheckJava(statusLabel *widget.Label) error {
 
 	// Show the progress dialog immediately
 	progressDialog, progressBar := firmatadialog.NewDownloadDialog(
-		"Installing Java",
+		i18n.T("Install.Installing", "Java"),
 		fyne.CurrentApp().Driver().AllWindows()[0],
 		cancel)
 	progressDialog.Show()

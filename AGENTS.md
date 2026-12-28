@@ -14,6 +14,10 @@ For anything longer than a one-liner, write a script with a bash shebang and run
 
 - Never add a Copilot `Co-authored-by` trailer to a commit message.
 
+## Translations
+
+- Never hard-code a new text of the user interface. Use `i18n.T("Some.Key")` and follow the `update-translations` skill, which edits `translations.xlsx`. Log messages stay in English.
+
 ## Fyne UI Concurrency
 
 - Perform UI changes from background work through `fyne.Do(...)`, or `fyne.DoAndWait(...)` when the worker needs the update finished before it continues, so they run on the Fyne UI thread. Do not mutate Fyne widgets directly from a worker. Event callbacks such as button taps already run on the UI thread and need no dispatch.

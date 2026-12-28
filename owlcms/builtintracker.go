@@ -1,6 +1,7 @@
 package owlcms
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -118,7 +119,7 @@ func builtinTrackerPort() string {
 // findOrInstallNode returns the Node.js program of the control panel, downloading it when there is none that is recent
 // enough.
 func findOrInstallNode(status func(string)) (string, error) {
-	status("Checking Node.js for the built-in tracker...")
+	status(i18n.T("Builtin.CheckingNode"))
 	return shared.EnsureNode(nil, func() { status(shared.ExtractStage("Node.js").Text) })
 }
 
@@ -138,7 +139,7 @@ func startBuiltinTracker(version string, detached bool, status func(string)) (*b
 		return nil, err
 	}
 
-	status("Starting the built-in tracker...")
+	status(i18n.T("Builtin.Starting"))
 	dir := filepath.Join(installDir, version, builtinTrackerDir)
 	logPath := filepath.Join(dir, "logs", "tracker.log")
 	if err := shared.EnsureDir0755(filepath.Dir(logPath)); err != nil {
@@ -187,12 +188,12 @@ func startBuiltinTracker(version string, detached bool, status func(string)) (*b
 	for {
 		select {
 		case <-done:
-			return nil, fmt.Errorf("it stopped while starting; see %s", logPath)
+			return nil, i18n.Error("Builtin.StoppedStarting", logPath)
 		case <-deadline:
 			if err := StopBuiltinTracker(); err != nil {
 				log.Printf("Cannot stop the built-in tracker that did not become ready: %v", err)
 			}
-			return nil, fmt.Errorf("it did not answer on port %s; see %s", port, logPath)
+			return nil, i18n.Error("Builtin.NoAnswer", port, logPath)
 		case <-ticker.C:
 			if shared.CheckPort(port) == nil {
 				return connection, nil
@@ -216,12 +217,12 @@ func freeBuiltinTrackerPort(port int) error {
 		return err
 	}
 	if left == nil {
-		return fmt.Errorf("port %d is already used by another program (%s)", port, describePortUser(listeners[0]))
+		return i18n.Error("Builtin.PortUsed", port, describePortUser(listeners[0]))
 	}
 	if running, err := FindRunningOwlcms(); err != nil {
 		return err
 	} else if running != nil {
-		return fmt.Errorf("port %d is used by the tracker of OWLCMS %s, which is running", port, running.Version)
+		return i18n.Error("Builtin.PortUsedByOwlcms", port, running.Version)
 	}
 	log.Printf("Stopping the built-in tracker left on port %d (PID %d)", port, left.PID)
 	return stopBuiltinTrackerProcess(*left)
@@ -363,5 +364,5 @@ func startBuiltinTrackerForCommandLine(version string, params *owlcmsLaunchParam
 }
 
 func builtinTrackerWarning(version string, err error) string {
-	return fmt.Sprintf("The built-in tracker of OWLCMS %s did not start: %v.\nOWLCMS starts without it: the features provided by the tracker are not available.", version, err)
+	return i18n.T("Builtin.NotStarted", version, err)
 }

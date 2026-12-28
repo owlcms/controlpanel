@@ -1,8 +1,8 @@
 package owlcms
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -60,7 +60,7 @@ func checkpointExport(folder string) (string, error) {
 	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
-		return "", fmt.Errorf("checkpoints folder %s cannot be read: %w", folder, err)
+		return "", i18n.Error("Checkpoint.CannotRead", folder, err)
 	}
 	newest := ""
 	var newestTime time.Time
@@ -77,7 +77,7 @@ func checkpointExport(folder string) (string, error) {
 		}
 	}
 	if newest == "" {
-		return "", fmt.Errorf("checkpoints folder %s holds no export (.json)", folder)
+		return "", i18n.Error("Checkpoint.Empty", folder)
 	}
 	return newest, nil
 }

@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"log"
 
@@ -21,7 +22,7 @@ func NewSharedKeyField(savedKey string, loadErr error, logContext string) (*widg
 		keyEntry.SetText(savedKey)
 	case errors.Is(loadErr, ErrSecretReentryRequired):
 		log.Printf("Shared key for %s: %v", logContext, loadErr)
-		keyNotice.SetText("The saved key was encrypted on another computer. Please enter it again.")
+		keyNotice.SetText(i18n.T("Key.OtherComputer"))
 		keyNotice.Show()
 	default:
 		log.Printf("Cannot read shared key for %s: %v", logContext, loadErr)
@@ -32,7 +33,7 @@ func NewSharedKeyField(savedKey string, loadErr error, logContext string) (*widg
 // NewClearableSharedKeyField is NewSharedKeyField with a "Clear Key" button; the returned object replaces the entry in a form.
 func NewClearableSharedKeyField(savedKey string, loadErr error, logContext string) (*widget.Entry, fyne.CanvasObject, *widget.Label) {
 	keyEntry, keyNotice := NewSharedKeyField(savedKey, loadErr, logContext)
-	clearButton := widget.NewButton("Clear Key", func() {
+	clearButton := widget.NewButton(i18n.T("Key.Clear"), func() {
 		keyEntry.SetText("")
 	})
 	return keyEntry, container.NewBorder(nil, nil, nil, clearButton, keyEntry), keyNotice
@@ -66,26 +67,26 @@ func NewSharedKeyOverride(ownKey string, hasOwn bool, ownErr error, defaultKey s
 	}
 	updateStatus := func() {
 		if o.useDefault && defaultSet {
-			o.Entry.SetPlaceHolder("(default key)")
+			o.Entry.SetPlaceHolder(i18n.T("Key.Default"))
 		} else {
-			o.Entry.SetPlaceHolder("(empty)")
+			o.Entry.SetPlaceHolder(i18n.T("Key.Empty"))
 		}
 		switch {
 		case o.useDefault && defaultSet:
-			o.Status.SetText("Using the default key.")
+			o.Status.SetText(i18n.T("Key.UsingDefault"))
 		case o.useDefault:
-			o.Status.SetText("No key (no default key is set).")
+			o.Status.SetText(i18n.T("Key.NoDefault"))
 		case !IsSecretSet(o.Entry.Text):
-			o.Status.SetText("No key for this version.")
+			o.Status.SetText(i18n.T("Key.NoneForVersion"))
 		default:
-			o.Status.SetText("Key specific to this version.")
+			o.Status.SetText(i18n.T("Key.Specific"))
 		}
 		if o.OnStateChanged != nil {
 			o.OnStateChanged()
 		}
 	}
 
-	resetButton := widget.NewButton("Reset to Default Key", func() {
+	resetButton := widget.NewButton(i18n.T("Key.Reset"), func() {
 		o.useDefault = true
 		setText("")
 		updateStatus()
@@ -93,7 +94,7 @@ func NewSharedKeyOverride(ownKey string, hasOwn bool, ownErr error, defaultKey s
 	if !defaultSet {
 		resetButton.Hide()
 	}
-	clearButton := widget.NewButton("Clear Key", func() {
+	clearButton := widget.NewButton(i18n.T("Key.Clear"), func() {
 		o.useDefault = false
 		setText("")
 		o.Entry.Enable()

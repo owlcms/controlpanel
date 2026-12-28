@@ -386,7 +386,7 @@ func checkForNewerVersion() {
 			confirmAndDownloadVersion(release, mainWindow)
 		}
 
-		messageBox := shared.CreateUpdateNotification(versionType, releaseVersion.String(), installLink, releaseNotesLink)
+		messageBox := shared.CreateUpdateNotification(versionType == "prerelease", releaseVersion.String(), installLink, releaseNotesLink)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
 		updateTitleContainer.Show()

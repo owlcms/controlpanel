@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -26,14 +27,14 @@ func configureTailLogLink(version, appDir string) {
 
 	logPath := filepath.Join(appDir, "logs", "tracker.log")
 	fyne.Do(func() {
-		tailLogLink.SetText(fmt.Sprintf("Tail tracker %s logs", version))
+		tailLogLink.SetText(i18n.T("Program.TailLogs", "Tracker "+version))
 		tailLogLink.SetURL(nil)
 		tailLogLink.OnTapped = func() {
 			if err := shared.TailLogFile(logPath); err != nil {
 				log.Printf("Failed to tail tracker logs: %v", err)
 				if statusLabel != nil {
 					fyne.Do(func() {
-						statusLabel.SetText("Failed to tail logs")
+						statusLabel.SetText(i18n.T("Program.TailLogsFailed", err))
 					})
 				}
 			}
@@ -177,8 +178,8 @@ func applySharedKeyToEnv(env []string, props *properties.Properties, version str
 	}
 	plain, err := shared.DecryptSecret(value)
 	if err != nil {
-		warning := fmt.Sprintf("The Tracker shared key for version %s must be re-entered (Options > Shared Key): %v", version, err)
-		log.Print(warning)
+		log.Printf("The Tracker shared key for version %s must be re-entered: %v", version, err)
+		warning := i18n.T("Key.MustReenter", version, i18n.T("Common.Options"), i18n.T("Key.Label"))
 		return env, warning
 	}
 	log.Printf("   %s=(set)", sharedKeyEnv)
@@ -372,20 +373,20 @@ func LaunchForeground(version string) error {
 
 func restoreTrackerRunningUI(version, port string, pid int) {
 	currentVersion = version
-	stopButton.SetText(fmt.Sprintf("Stop owlcms-tracker %s", version))
+	stopButton.SetText(i18n.T("Program.StopVersion", "Tracker "+version))
 	stopButton.Show()
-	statusLabel.SetText(fmt.Sprintf("owlcms-tracker running (PID: %d) on port %s", pid, port))
+	statusLabel.SetText(i18n.T("Program.Running", "Tracker", pid, port))
 	statusLabel.Show()
 	stopContainer.Show()
 	setTrackerTabModeRunning()
 
 	url := fmt.Sprintf("http://localhost:%s", port)
 	urlLink.SetURLFromString(url)
-	urlLink.SetText("Open owlcms-tracker in a browser")
+	urlLink.SetText(i18n.T("Program.OpenInBrowser", "Tracker"))
 	urlLink.Show()
 
 	appDir := filepath.Join(installDir, version)
-	appDirLink.SetText(fmt.Sprintf("Open tracker %s directory", version))
+	appDirLink.SetText(i18n.T("Program.OpenDirectory", "Tracker "+version))
 	appDirLink.SetURL(nil)
 	appDirLink.OnTapped = func() {
 		shared.OpenFileExplorer(appDir)
@@ -469,8 +470,8 @@ func launchTracker(version string, launchButton, stopBtn *widget.Button) error {
 	// Free port if already in use
 	if shared.CheckPort(targetPort) == nil {
 		log.Printf("Port %s is in use, attempting to free it...", targetPort)
-		progressLabel := widget.NewLabel(fmt.Sprintf("Port %s is busy, stopping the process that is using it...", targetPort))
-		progressDialog := dialog.NewCustom("Freeing Port", "", progressLabel, mainWindow)
+		progressLabel := widget.NewLabel(i18n.T("Port.Busy", targetPort))
+		progressDialog := dialog.NewCustom(i18n.T("Port.FreeingTitle"), "", progressLabel, mainWindow)
 		progressDialog.Show()
 
 		go func() {
@@ -481,19 +482,19 @@ func launchTracker(version string, launchButton, stopBtn *widget.Button) error {
 				progressDialog.Hide()
 				if err != nil {
 					log.Printf("Cannot free port %s: %v", targetPort, err)
-					dialog.ShowError(fmt.Errorf("cannot free port %s: %w", targetPort, err), mainWindow)
+					shared.ShowError(i18n.Error("Port.CannotFree", targetPort, err), mainWindow)
 					goBackToMainScreen()
 					return
 				}
 				if stillInUse {
 					log.Printf("Port %s is still in use after cleanup", targetPort)
-					dialog.ShowError(fmt.Errorf("port %s is still in use after cleanup", targetPort), mainWindow)
+					shared.ShowError(i18n.Error("Port.StillInUse", targetPort), mainWindow)
 					goBackToMainScreen()
 					return
 				}
 
 				log.Printf("Port %s successfully freed", targetPort)
-				dialog.ShowInformation("Port Freed", fmt.Sprintf("Port %s has been freed. Launching tracker %s...", targetPort, version), mainWindow)
+				dialog.ShowInformation(i18n.T("Port.Freed"), i18n.T("Port.FreedText", targetPort, "Tracker "+version), mainWindow)
 				continueTrackerLaunch(version, targetPort, launchButton, stopBtn)
 			})
 		}()
@@ -505,14 +506,14 @@ func launchTracker(version string, launchButton, stopBtn *widget.Button) error {
 }
 
 func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *widget.Button) {
-	statusLabel.SetText(fmt.Sprintf("Starting owlcms-tracker %s...", version))
+	statusLabel.SetText(i18n.T("Program.Starting", "Tracker "+version))
 	statusLabel.Refresh()
 	statusLabel.Show()
 
 	// Store current directory to restore it later
 	originalDir, err := os.Getwd()
 	if err != nil {
-		dialog.ShowError(fmt.Errorf("getting current directory: %w", err), mainWindow)
+		shared.ShowError(i18n.Error("Error.OpenDirectory", err), mainWindow)
 		goBackToMainScreen()
 		return
 	}
@@ -525,13 +526,13 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		return
 	}
 	if params.KeyWarning != "" {
-		dialog.ShowInformation("Tracker Shared Key", params.KeyWarning, mainWindow)
+		dialog.ShowInformation(i18n.T("Key.Title"), params.KeyWarning, mainWindow)
 	}
 	targetPort = params.TargetPort
 
 	if err := os.Chdir(params.VersionDir); err != nil {
 		launchButton.Show()
-		dialog.ShowError(fmt.Errorf("changing to version directory: %w", err), mainWindow)
+		shared.ShowError(i18n.Error("Error.OpenDirectory", err), mainWindow)
 		return
 	}
 	defer os.Chdir(originalDir)
@@ -552,12 +553,12 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 			if err != nil {
 				launchButton.Show()
 				goBackToMainScreen()
-				dialog.ShowError(fmt.Errorf("failed to find latest Node.js release: %w", err), mainWindow)
+				shared.ShowError(i18n.Error("Install.Failed", err), mainWindow)
 				return
 			}
 		}
 
-		statusLabel.SetText("Downloading Node.js...")
+		statusLabel.SetText(i18n.T("Install.Downloading", "Node.js"))
 		statusLabel.Refresh()
 
 		log.Printf("Target Node.js release: %s\n", targetVersion)
@@ -577,7 +578,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		var progressBar *widget.ProgressBar
 		if appWindow != nil {
 			progressDialog, progressBar = customdialog.NewDownloadDialog(
-				"Installing Node.js",
+				i18n.T("Install.Installing", "Node.js"),
 				appWindow,
 				cancel)
 			progressDialog.Show()
@@ -598,12 +599,12 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		if err != nil {
 			launchButton.Show()
 			goBackToMainScreen()
-			dialog.ShowError(fmt.Errorf("failed to download Node.js: %w", err), mainWindow)
+			shared.ShowError(i18n.Error("Install.Failed", err), mainWindow)
 			return
 		}
 
 		log.Printf("Successfully installed Node.js at: %s\n", nodePath)
-		statusLabel.SetText(fmt.Sprintf("Starting owlcms-tracker %s...", version))
+		statusLabel.SetText(i18n.T("Program.Starting", "Tracker "+version))
 		statusLabel.Refresh()
 	}
 
@@ -612,7 +613,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 	if _, err := os.Stat(nodeExe); os.IsNotExist(err) {
 		launchButton.Show()
 		goBackToMainScreen()
-		dialog.ShowError(fmt.Errorf("node executable not found at %s", nodeExe), mainWindow)
+		shared.ShowError(i18n.Error("Program.StartError", "Tracker", nodeExe), mainWindow)
 		return
 	}
 
@@ -649,7 +650,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 	log.Printf("  Full command: %v\n", cmd.Args)
 
 	if err := cmd.Start(); err != nil {
-		statusLabel.SetText(fmt.Sprintf("Failed to start owlcms-tracker %s", version))
+		statusLabel.SetText(i18n.T("Program.StartFailed", "Tracker "+version))
 		releaseTrackerLock()
 		launchButton.Show()
 		goBackToMainScreen()
@@ -657,7 +658,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		if logFile != nil {
 			_ = logFile.Close()
 		}
-		dialog.ShowError(fmt.Errorf("failed to start owlcms-tracker %s: %w", version, err), mainWindow)
+		shared.ShowError(i18n.Error("Program.StartError", "Tracker "+version, err), mainWindow)
 		return
 	}
 
@@ -666,14 +667,14 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 	activeRuntime = recordTrackerStart(nodePID, version, targetPort, false)
 
 	log.Printf("Launching owlcms-tracker %s (PID: %d), waiting for port %s...\n", version, nodePID, targetPort)
-	statusLabel.SetText(fmt.Sprintf("Starting owlcms-tracker %s (PID: %d), waiting for port %s.\nFull startup can take up to 15 seconds.", version, nodePID, targetPort))
+	statusLabel.SetText(i18n.T("Program.StartingWait", "Tracker "+version, nodePID, targetPort, 15))
 	currentProcess = cmd
-	stopBtn.SetText(fmt.Sprintf("Stop owlcms-tracker %s", version))
+	stopBtn.SetText(i18n.T("Program.StopVersion", "Tracker "+version))
 	stopBtn.Show()
 	stopContainer.Show()
 	setTrackerTabModeRunning()
 
-	appDirLink.SetText(fmt.Sprintf("Open tracker %s directory", version))
+	appDirLink.SetText(i18n.T("Program.OpenDirectory", "Tracker "+version))
 	appDirLink.SetURL(nil)
 	appDirLink.OnTapped = func() {
 		shared.OpenFileExplorer(appDir)
@@ -696,7 +697,7 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 			currentProcess = nil
 			clearRuntimeState()
 			fyne.Do(func() {
-				statusLabel.SetText(fmt.Sprintf("owlcms-tracker process %d failed to start properly", nodePID))
+				statusLabel.SetText(i18n.T("Program.StartedBadly", "Tracker", nodePID))
 				stopBtn.Hide()
 				stopContainer.Hide()
 				launchButton.Show()
@@ -709,12 +710,12 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		log.Printf("owlcms-tracker process %d is ready (port %s responding)\n", nodePID, targetPort)
 		url := fmt.Sprintf("http://localhost:%s", targetPort)
 		fyne.Do(func() {
-			statusLabel.SetText(fmt.Sprintf("owlcms-tracker running (PID: %d) on port %s", nodePID, targetPort))
+			statusLabel.SetText(i18n.T("Program.Running", "Tracker", nodePID, targetPort))
 			urlLink.SetURLFromString(url)
-			urlLink.SetText("Open owlcms-tracker in a browser")
+			urlLink.SetText(i18n.T("Program.OpenInBrowser", "Tracker"))
 			urlLink.Show()
 
-			appDirLink.SetText(fmt.Sprintf("Open tracker %s directory", version))
+			appDirLink.SetText(i18n.T("Program.OpenDirectory", "Tracker "+version))
 			appDirLink.SetURL(nil)
 			appDirLink.OnTapped = func() {
 				shared.OpenFileExplorer(appDir)
@@ -742,14 +743,14 @@ func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *wi
 		if killedByUs {
 			// If we killed it, just report normal termination
 			log.Printf("owlcms-tracker %s (PID: %d) was stopped by user\n", version, pid)
-			exitMessage = fmt.Sprintf("owlcms-tracker %s (PID: %d) was stopped by user", version, pid)
+			exitMessage = i18n.T("Program.StoppedByUser", "Tracker "+version, pid)
 		} else if err != nil {
 			// Only report error if it wasn't killed by us
 			log.Printf("owlcms-tracker %s (PID: %d) terminated with error: %v\n", version, pid, err)
-			exitMessage = fmt.Sprintf("owlcms-tracker %s (PID: %d) terminated with error", version, pid)
+			exitMessage = i18n.T("Program.TerminatedWithError", "Tracker "+version, pid)
 		} else {
 			log.Printf("owlcms-tracker %s (PID: %d) exited normally\n", version, pid)
-			exitMessage = fmt.Sprintf("owlcms-tracker %s (PID: %d) exited normally", version, pid)
+			exitMessage = i18n.T("Program.ExitedNormally", "Tracker "+version, pid)
 		}
 
 		currentProcess = nil

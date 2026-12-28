@@ -2,13 +2,13 @@ package owlcms
 
 import (
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -55,7 +55,7 @@ func stopProcess(version string, stopBtn *widget.Button, downloadGroup, versionC
 	}
 
 	log.Printf("Stopping OWLCMS %s...\n", version)
-	statusLbl.SetText(fmt.Sprintf("Stopping OWLCMS %s...", version))
+	statusLbl.SetText(i18n.T("Program.Stopping", "OWLCMS "+version))
 	stopBtn.Disable()
 
 	port := GetPort()
@@ -81,13 +81,13 @@ func stopProcess(version string, stopBtn *widget.Button, downloadGroup, versionC
 				stopInProgress.Store(false)
 				killedByUs = false
 				stopBtn.Enable()
-				statusLbl.SetText(fmt.Sprintf("OWLCMS %s is still running", version))
-				dialog.ShowError(fmt.Errorf("failed to stop OWLCMS on port %s: %w", port, err), w)
+				statusLbl.SetText(i18n.T("Program.StillRunning", "OWLCMS "+version))
+				shared.ShowError(i18n.Error("Program.StopFailed", "OWLCMS", err), w)
 				return
 			}
 
 			log.Printf("OWLCMS %s has been stopped (port %s freed)\n", version, port)
-			statusLbl.SetText(fmt.Sprintf("OWLCMS %s has been stopped", version))
+			statusLbl.SetText(i18n.T("Program.Stopped", "OWLCMS "+version))
 			currentProcess = nil
 			clearRuntimeState()
 

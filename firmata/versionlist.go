@@ -1,6 +1,7 @@
 package firmata
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"image/color"
@@ -170,7 +171,7 @@ func createVersionList(w fyne.Window) *widget.List {
 
 func createVersionOptionsButton(w fyne.Window, version string, buttonContainer *fyne.Container) {
 	menuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Port Number", func() {
+		fyne.NewMenuItem(i18n.T("Port.Number"), func() {
 			showPortNumberDialogForVersion(w, version)
 		}),
 	}
@@ -179,21 +180,21 @@ func createVersionOptionsButton(w fyne.Window, version string, buttonContainer *
 }
 
 func createImportButton(versions []string, version string, w fyne.Window, buttonContainer *fyne.Container) {
-	importButton := widget.NewButton("Import", nil)
+	importButton := widget.NewButton(i18n.T("Common.Import"), nil)
 	importButton.Show()
 	importButton.OnTapped = func() {
 		// Open a dialog to select the source version
 		sourceVersions := filterVersions(versions, version) // Filter out the current version
 		sourceVersionDropdown := widget.NewSelect(sourceVersions, func(selected string) {})
 
-		label := widget.NewLabel("Copy the configuration from a previous installation")
+		label := widget.NewLabel(i18n.T("Import.CopyConfigText"))
 		label.Wrapping = fyne.TextWrapWord
 		selectContainer := container.NewGridWrap(fyne.NewSize(420, 35), sourceVersionDropdown)
 		content := container.NewVBox(label, selectContainer)
 
-		d := dialog.NewCustomConfirm("Import Config",
-			"Import",
-			"Cancel",
+		d := dialog.NewCustomConfirm(i18n.T("Import.ConfigTitle"),
+			i18n.T("Common.Import"),
+			i18n.T("Fyne.Cancel"),
 			content,
 			func(ok bool) {
 				if !ok {
@@ -202,7 +203,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 
 				sourceVersion := sourceVersionDropdown.Selected
 				if sourceVersion == "" {
-					dialog.ShowError(fmt.Errorf("source version cannot be empty"), w)
+					shared.ShowError(i18n.Error("Import.SourceRequired"), w)
 					return
 				}
 
@@ -210,7 +211,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 				destDir := filepath.Join(installDir, version)
 
 				if _, err := os.Stat(sourceDir); os.IsNotExist(err) {
-					dialog.ShowError(fmt.Errorf("source version %s does not exist", sourceVersion), w)
+					shared.ShowError(i18n.Error("Version.NotFound", sourceVersion), w)
 					return
 				}
 
@@ -228,7 +229,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 					}
 				}
 
-				dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported config from version %s to version %s", sourceVersion, version), w)
+				dialog.ShowInformation(i18n.T("Import.Complete"), i18n.T("Import.ConfigCompleteText", sourceVersion, version), w)
 			},
 			w)
 		d.Show()
@@ -249,28 +250,28 @@ func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Con
 		return
 	}
 
-	updateButton := widget.NewButton("Update", nil)
+	updateButton := widget.NewButton("", nil)
 	if adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w) {
 		buttonContainer.Add(container.NewPadded(updateButton))
 	}
 }
 
 func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	removeButton := widget.NewButton("Remove", nil)
+	removeButton := widget.NewButton(i18n.T("Common.Remove"), nil)
 	removeButton.OnTapped = func() {
-		dialog.ShowConfirm("Confirm Remove",
-			fmt.Sprintf("Do you want to remove owlcms-firmata version %s?", version),
+		dialog.ShowConfirm(i18n.T("Version.RemoveTitle"),
+			i18n.T("Version.RemoveText", "Firmata "+version),
 			func(ok bool) {
 				if !ok {
 					return
 				}
 
 				log.Printf("Removing version %s\n", version)
-				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Firmata %s...", version),
+				shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "Firmata "+version),
 					func() error { return os.RemoveAll(filepath.Join(installDir, version)) },
 					func(err error) {
 						if err != nil {
-							dialog.ShowError(fmt.Errorf("failed to remove owlcms-firmata %s: %w", version, err), w)
+							shared.ShowError(i18n.Error("Version.RemoveFailed", "Firmata "+version, err), w)
 							return
 						}
 
@@ -291,13 +292,13 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 }
 
 func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Container) *widget.Button {
-	filesButton := widget.NewButton("Files", nil)
+	filesButton := widget.NewButton(i18n.T("Common.Files"), nil)
 	filesButton.Resize(fyne.NewSize(80, 25))
-	filesButton.SetText("Files")
+	filesButton.SetText(i18n.T("Common.Files"))
 	filesButton.OnTapped = func() {
 		versionDir := filepath.Join(installDir, version)
 		if err := shared.OpenFileExplorer(versionDir); err != nil {
-			dialog.ShowError(fmt.Errorf("failed to open file explorer for %s: %w", versionDir, err), w)
+			shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 		}
 	}
 	buttonContainer.Add(container.NewPadded(filesButton))
@@ -312,10 +313,10 @@ func NewGreenButton(label string, tapped func()) *widget.Button {
 }
 
 func createLaunchButton(w fyne.Window, version string, buttonContainer *fyne.Container) {
-	launchButton := NewGreenButton("Launch", nil)
+	launchButton := NewGreenButton(i18n.T("Common.Launch"), nil)
 	launchButton.OnTapped = func() {
 		if currentProcess != nil {
-			dialog.ShowError(fmt.Errorf("owlcms-firmata is already running"), w)
+			shared.ShowError(i18n.Error("Program.AlreadyRunning", "Firmata"), w)
 			return
 		}
 
@@ -334,25 +335,25 @@ func createLaunchButton(w fyne.Window, version string, buttonContainer *fyne.Con
 				var ext *ExternalPortOwnerError
 				if errors.As(err, &ext) {
 					dialog.ShowConfirm(
-						"Process already running",
-						fmt.Sprintf("A process (PID %d) is already using port %s.\n\nThis may be a previous owlcms-firmata that did not shut down cleanly, or it may be running on purpose.\n\nForcefully terminate it and launch %s?", ext.PID, ext.Port, version),
+						i18n.T("Port.ProcessRunning"),
+						i18n.T("Port.ProcessRunningText", ext.PID, ext.Port, "Firmata", version),
 						func(confirm bool) {
 							if !confirm {
 								return
 							}
 							if killErr := ForceFreeJavaPort(); killErr != nil {
-								dialog.ShowError(killErr, w)
+								shared.ShowError(killErr, w)
 								return
 							}
 							if retryErr := launchFirmata(version, launchButton); retryErr != nil {
-								dialog.ShowError(retryErr, w)
+								shared.ShowError(retryErr, w)
 							}
 						},
 						w,
 					)
 					return
 				}
-				dialog.ShowError(err, w)
+				shared.ShowError(err, w)
 				return
 			}
 		})
@@ -362,7 +363,7 @@ func createLaunchButton(w fyne.Window, version string, buttonContainer *fyne.Con
 
 func adjustUpdateButton(mostRecent string, version string, updateButton *widget.Button, buttonContainer *fyne.Container, w fyne.Window) bool {
 	if shared.CompareVersions(mostRecent, version) {
-		updateButton.SetText(fmt.Sprintf("Update to %s", mostRecent))
+		updateButton.SetText(i18n.T("Version.UpdateTo", mostRecent))
 		updateButton.OnTapped = func() {
 			go updateVersion(version, mostRecent, w)
 		}
@@ -397,7 +398,7 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 	extractDir := filepath.Join(installDir, targetInstallVersion)
 	if err := shared.EnsureDir0755(extractDir); err != nil {
 		fyne.Do(func() {
-			dialog.ShowError(fmt.Errorf("creating install directory: %w", err), w)
+			shared.ShowError(i18n.Error("Install.Failed", err), w)
 		})
 		return
 	}
@@ -408,7 +409,7 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 	var progressBar *widget.ProgressBar
 	fyne.DoAndWait(func() {
 		progressDialog, progressBar = customdialog.NewDownloadDialog(
-			"Updating owlcms-firmata",
+			i18n.T("Install.Updating", "Firmata"),
 			w,
 			cancel)
 		progressDialog.Show()
@@ -428,7 +429,7 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 		fyne.Do(func() {
 			progressDialog.Hide()
 			if !cancelled {
-				dialog.ShowError(fmt.Errorf("download failed: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 			}
 		})
 		return
@@ -454,7 +455,7 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 
 	fyne.Do(func() {
 		progressDialog.Hide()
-		dialog.ShowInformation("Update Complete", fmt.Sprintf("Successfully updated to version %s", targetInstallVersion), w)
+		dialog.ShowInformation(i18n.T("Install.UpdateComplete"), i18n.T("Install.UpdateCompleteText", "Firmata", targetInstallVersion), w)
 		recomputeVersionList(w)
 		latestInstalled = findLatestInstalled()
 		checkForNewerVersion()
@@ -592,7 +593,7 @@ func updateExplanation() {
 			return
 		}
 		downloadContainer.Objects = []fyne.CanvasObject{
-			widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+			widget.NewLabel(i18n.T("Tab.NotConnected")),
 		}
 		downloadContainer.Show()
 		downloadContainer.Refresh()
@@ -615,10 +616,10 @@ func updateExplanation() {
 			} else {
 				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
+			singleOrMultiVersionLabel.SetText(i18n.T("Tab.UpdateAboveCopied"))
 		}
 	} else {
-		singleOrMultiVersionLabel.SetText("You have several versions installed. Use the Import button if you wish to copy the database and local configuration changes from a previous version.")
+		singleOrMultiVersionLabel.SetText(i18n.T("Tab.SeveralVersionsImport", i18n.T("Common.Import")))
 	}
 	singleOrMultiVersionLabel.Wrapping = fyne.TextWrapWord
 	singleOrMultiVersionLabel.Show()

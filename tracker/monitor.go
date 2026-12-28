@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"time"
@@ -8,7 +9,6 @@ import (
 	"controlpanel/shared"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -46,7 +46,7 @@ func monitorProcess(done <-chan error, port string) chan error {
 
 func stopProcess(version string, stopBtn *widget.Button, downloadGroup, versionCont *fyne.Container, statusLbl *widget.Label, w fyne.Window) {
 	log.Printf("Stopping owlcms-tracker %s...\n", version)
-	statusLbl.SetText(fmt.Sprintf("Stopping owlcms-tracker %s...", version))
+	statusLbl.SetText(i18n.T("Program.Stopping", "Tracker "+version))
 
 	port := GetPort()
 	if activeRuntime != nil && activeRuntime.Port != "" {
@@ -65,12 +65,12 @@ func stopProcess(version string, stopBtn *widget.Button, downloadGroup, versionC
 	}
 	if err != nil {
 		killedByUs = false
-		dialog.ShowError(fmt.Errorf("failed to stop owlcms-tracker %s on port %s: %w", version, port, err), w)
+		shared.ShowError(i18n.Error("Program.StopFailed", "Tracker "+version, err), w)
 		return
 	}
 
 	log.Printf("owlcms-tracker %s has been stopped (port %s freed)\n", version, port)
-	statusLbl.SetText(fmt.Sprintf("owlcms-tracker %s has been stopped", version))
+	statusLbl.SetText(i18n.T("Program.Stopped", "Tracker "+version))
 	currentProcess = nil
 	clearRuntimeState()
 

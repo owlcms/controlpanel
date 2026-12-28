@@ -1,6 +1,7 @@
 package firmata
 
 import (
+	"controlpanel/shared/i18n"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -153,13 +154,13 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 		owlcmsDir := installDir
 		if _, err := os.Stat(owlcmsDir); os.IsNotExist(err) {
 			if err := shared.EnsureDir0755(owlcmsDir); err != nil {
-				dialog.ShowError(fmt.Errorf("creating firmata directory: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 				return
 			}
 		}
 
-		dialog.ShowConfirm("Confirm Download",
-			fmt.Sprintf("Do you want to download and install owlcms-firmata version %s?", selected),
+		dialog.ShowConfirm(i18n.T("Install.ConfirmDownload"),
+			i18n.T("Install.ConfirmDownloadText", "Firmata "+selected),
 			func(ok bool) {
 				if !ok {
 					return
@@ -169,7 +170,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 					// Show progress dialog with progress bar
 					cancel := make(chan bool)
 					progressDialog, progressBar := customdialog.NewDownloadDialog(
-						"Installing owlcms-firmata",
+						i18n.T("Install.Installing", "Firmata"),
 						w,
 						cancel)
 					progressDialog.Show()
@@ -179,7 +180,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 						if err := shared.EnsureDir0755(extractPath); err != nil {
 							fyne.Do(func() {
 								progressDialog.Hide()
-								dialog.ShowError(fmt.Errorf("creating firmata version directory: %w", err), w)
+								shared.ShowError(i18n.Error("Install.Failed", err), w)
 							})
 							return
 						}
@@ -201,7 +202,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 							fyne.Do(func() {
 								progressDialog.Hide()
 								if !cancelled {
-									dialog.ShowError(fmt.Errorf("download failed: %w", err), w)
+									shared.ShowError(i18n.Error("Install.Failed", err), w)
 								}
 							})
 							return
@@ -215,7 +216,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 							log.Println("Installation completed but env.properties initialization failed")
 							fyne.Do(func() {
 								progressDialog.Hide()
-								customdialog.ShowWideError(fmt.Errorf("installation completed but failed to create configuration file: %w\n\nYou may need to check permissions on the installation directory", err), w)
+								customdialog.ShowWideError(i18n.Error("Install.ConfigFailed", err), w)
 								setFirmataTabMode(w)
 							})
 							return
@@ -223,7 +224,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 						if err := EnsureReleaseEnvFromParent(installVersion); err != nil {
 							fyne.Do(func() {
 								progressDialog.Hide()
-								customdialog.ShowWideError(fmt.Errorf("installation completed but failed to create release configuration: %w", err), w)
+								customdialog.ShowWideError(i18n.Error("Install.ConfigFailed", err), w)
 							})
 							return
 						}
@@ -232,15 +233,11 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 						log.Println("Closing progress dialog")
 
 						// Show success panel with installation details
-						message := fmt.Sprintf(
-							"Successfully installed owlcms-firmata version %s\n\n"+
-								"Location: %s\n\n"+
-								"The program files have been extracted to the above directory.",
-							installVersion, extractPath)
+						message := i18n.T("Install.CompleteText", "Firmata "+installVersion) + "\n\n" + extractPath
 
 						fyne.Do(func() {
 							progressDialog.Hide()
-							dialog.ShowInformation("Installation Complete", message, w)
+							dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 							HideDownloadables()
 							setFirmataTabMode(w)
 						})
@@ -249,10 +246,10 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 			},
 			w)
 	})
-	selectWidget.PlaceHolder = "Choose a release to download"
+	selectWidget.PlaceHolder = i18n.T("Install.ChooseRelease")
 
 	// Always create a new checkbox bound to THIS select widget (dropdown is rebuilt at runtime).
-	prereleaseCheckbox = widget.NewCheck("Show Prereleases", func(checked bool) {
+	prereleaseCheckbox = widget.NewCheck(i18n.T("Install.ShowPrereleases"), func(checked bool) {
 		showPrereleases = checked
 		// Refetch to get updated list when toggling prereleases.
 		go func() {
@@ -367,7 +364,7 @@ func installDefault(w fyne.Window, usePrerelease bool) {
 		// Start a first-install flow: hide download UI and kick off install.
 		HideDownloadables()
 		if statusLabel != nil {
-			statusLabel.SetText("Installing Firmata " + latest)
+			statusLabel.SetText(i18n.T("Install.Installing", "Firmata "+latest))
 			statusLabel.Show()
 		}
 		downloadAndInstallVersion(latest, w)

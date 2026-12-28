@@ -1,6 +1,7 @@
 package video
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"image/color"
 	"io"
@@ -161,10 +162,10 @@ func NewGreenButton(label string, tapped func()) *widget.Button {
 }
 
 func createVideoLaunchButton(w fyne.Window, version string, buttonContainer *fyne.Container) {
-	launchButton := NewGreenButton("Video", nil)
+	launchButton := NewGreenButton(i18n.T("Module.Video"), nil)
 	launchButton.OnTapped = func() {
 		if videoProcess != nil {
-			dialog.ShowError(fmt.Errorf("video is already running"), w)
+			shared.ShowError(i18n.Error("Program.AlreadyRunning", i18n.T("Module.Video")), w)
 			return
 		}
 		log.Printf("Launching video %s", version)
@@ -172,7 +173,7 @@ func createVideoLaunchButton(w fyne.Window, version string, buttonContainer *fyn
 			// Blocking download, must stay off the Fyne main goroutine.
 			if _, err := shared.EnsureFFmpegPrerequisite(w); err != nil {
 				fyne.Do(func() {
-					dialog.ShowError(fmt.Errorf("FFmpeg prerequisite: %w", err), w)
+					shared.ShowError(err, w)
 				})
 				return
 			}
@@ -183,13 +184,13 @@ func createVideoLaunchButton(w fyne.Window, version string, buttonContainer *fyn
 			if err := shared.EnsureCameraPermission(); err != nil {
 				log.Printf("Camera permission not granted: %v", err)
 				fyne.Do(func() {
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 				})
 				return
 			}
 			fyne.Do(func() {
 				if err := launchVideo(version, launchButton, w); err != nil {
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 				}
 			})
 		}()
@@ -198,11 +199,11 @@ func createVideoLaunchButton(w fyne.Window, version string, buttonContainer *fyn
 }
 
 func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	filesButton := widget.NewButton("Files", nil)
+	filesButton := widget.NewButton(i18n.T("Common.Files"), nil)
 	filesButton.OnTapped = func() {
 		versionDir := filepath.Join(installDir, version)
 		if err := shared.OpenFileExplorer(versionDir); err != nil {
-			dialog.ShowError(fmt.Errorf("failed to open directory: %w", err), w)
+			shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 		}
 	}
 	buttonContainer.Add(container.NewPadded(filesButton))
@@ -221,9 +222,9 @@ func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Con
 		return
 	}
 
-	updateButton := widget.NewButton("Update", nil)
+	updateButton := widget.NewButton("", nil)
 	if shared.CompareVersions(mostRecent, version) {
-		updateButton.SetText(fmt.Sprintf("Update to %s", mostRecent))
+		updateButton.SetText(i18n.T("Version.UpdateTo", mostRecent))
 		updateButton.OnTapped = func() {
 			go updateVersion(version, mostRecent, w)
 		}
@@ -233,22 +234,22 @@ func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Con
 }
 
 func createImportButton(versions []string, version string, w fyne.Window, buttonContainer *fyne.Container) {
-	importButton := widget.NewButton("Import", nil)
+	importButton := widget.NewButton(i18n.T("Common.Import"), nil)
 	importButton.OnTapped = func() {
 		sourceVersions := filterVersions(versions, version)
 		sourceDropdown := widget.NewSelect(sourceVersions, func(selected string) {})
-		label := widget.NewLabel("Copy configuration from a previous version")
+		label := widget.NewLabel(i18n.T("Import.CopyConfigText"))
 		label.Wrapping = fyne.TextWrapWord
 		selectContainer := container.NewGridWrap(fyne.NewSize(420, 35), sourceDropdown)
 		content := container.NewVBox(label, selectContainer)
 
-		d := dialog.NewCustomConfirm("Import Config", "Import", "Cancel", content, func(ok bool) {
+		d := dialog.NewCustomConfirm(i18n.T("Import.ConfigTitle"), i18n.T("Common.Import"), i18n.T("Fyne.Cancel"), content, func(ok bool) {
 			if !ok {
 				return
 			}
 			sourceVersion := sourceDropdown.Selected
 			if sourceVersion == "" {
-				dialog.ShowError(fmt.Errorf("source version cannot be empty"), w)
+				shared.ShowError(i18n.Error("Import.SourceRequired"), w)
 				return
 			}
 			sourceDir := filepath.Join(installDir, sourceVersion)
@@ -256,8 +257,8 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 			if err := copyVersionConfigArtifacts(sourceDir, destDir); err != nil {
 				log.Printf("No config to copy from %s: %v", sourceDir, err)
 			}
-			dialog.ShowInformation("Import Complete",
-				fmt.Sprintf("Imported config from %s to %s", sourceVersion, version), w)
+			dialog.ShowInformation(i18n.T("Import.Complete"),
+				i18n.T("Import.ConfigCompleteText", sourceVersion, version), w)
 		}, w)
 		d.Show()
 	}
@@ -265,20 +266,20 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 }
 
 func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	removeButton := widget.NewButton("Remove", nil)
+	removeButton := widget.NewButton(i18n.T("Common.Remove"), nil)
 	removeButton.OnTapped = func() {
-		dialog.ShowConfirm("Confirm Remove",
-			fmt.Sprintf("Remove video tools version %s?", version),
+		dialog.ShowConfirm(i18n.T("Version.RemoveTitle"),
+			i18n.T("Version.RemoveText", i18n.T("Module.Video")+" "+version),
 			func(ok bool) {
 				if !ok {
 					return
 				}
 				versionDir := filepath.Join(installDir, version)
-				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Video %s...", version),
+				shared.RunWithBusyDialog(w, i18n.T("Version.Removing", i18n.T("Module.Video")+" "+version),
 					func() error { return os.RemoveAll(versionDir) },
 					func(err error) {
 						if err != nil {
-							dialog.ShowError(fmt.Errorf("failed to remove version: %w", err), w)
+							shared.ShowError(i18n.Error("Version.RemoveFailed", i18n.T("Module.Video")+" "+version, err), w)
 							return
 						}
 						recomputeVersionList(w)
@@ -468,20 +469,20 @@ func computeVersionScrollHeight(numVersions int) float32 {
 }
 
 func uninstallAll() {
-	dialog.ShowConfirm("Confirm Uninstall",
-		"This will remove all video tools data and configurations.\nThis cannot be undone.",
+	dialog.ShowConfirm(i18n.T("Uninstall.Title"),
+		i18n.T("Uninstall.Text"),
 		func(confirm bool) {
 			if !confirm {
 				return
 			}
-			shared.RunWithBusyDialog(mainWindow, "Removing Video...",
+			shared.RunWithBusyDialog(mainWindow, i18n.T("Version.Removing", i18n.T("Module.Video")),
 				func() error { return os.RemoveAll(installDir) },
 				func(err error) {
 					if err != nil {
-						dialog.ShowError(fmt.Errorf("failed to remove data: %w", err), mainWindow)
+						shared.ShowError(i18n.Error("Uninstall.Failed", err), mainWindow)
 						return
 					}
-					dialog.ShowInformation("Success", "All video tools data removed", mainWindow)
+					dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Uninstall.Done"), mainWindow)
 					recomputeVersionList(mainWindow)
 				})
 		}, mainWindow)

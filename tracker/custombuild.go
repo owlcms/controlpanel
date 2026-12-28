@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"bufio"
+	"controlpanel/shared/i18n"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -82,7 +83,7 @@ func customBuildPluginsEqual(a, b []string) bool {
 
 func pluginListDisplay(plugins []string) string {
 	if len(plugins) == 0 {
-		return "(none recorded)"
+		return i18n.T("Custom.None")
 	}
 	return strings.Join(plugins, ", ")
 }
@@ -90,19 +91,14 @@ func pluginListDisplay(plugins []string) string {
 // --- Warning / error message builders ---
 
 func updateCustomBuildBlockMessage(existingVersion, targetVersion string) string {
-	return fmt.Sprintf(
-		"Cannot update: version %s is a custom build, but version %s is a standard build.\n\n"+
-			"The standard version does not include your custom plugins.",
-		existingVersion,
-		targetVersion,
-	)
+	return i18n.T("Custom.UpdateBlocked", existingVersion, targetVersion)
 }
 
 // importBlockMessage is shown when import cannot proceed safely (mismatch cases).
 func importBlockMessage(sourceVersion, targetVersion string, sourcePlugins []string, sourceIsCustom bool, destPlugins []string, destIsCustom bool) string {
 	switch {
 	case sourceIsCustom && destIsCustom:
-		// Both custom but different plugin lists
+		// Both custom but different plugin lists. The window offers to proceed instead, so this is only for the log.
 		return fmt.Sprintf(
 			"Cannot import: the custom plugin lists do not match.\n\n"+
 				"Source (%s) plugins:      %s\n\n"+
@@ -115,50 +111,19 @@ func importBlockMessage(sourceVersion, targetVersion string, sourcePlugins []str
 		)
 	case sourceIsCustom:
 		// Source custom, destination standard
-		return fmt.Sprintf(
-			"Cannot import: version %s is a custom build, but version %s is a standard build.\n\n"+
-				"Source plugins: %s\n\n"+
-				"The standard build does not contain the code for your custom plugins.\n\n"+
-				"Import is blocked.",
-			sourceVersion, targetVersion,
-			pluginListDisplay(sourcePlugins),
-		)
+		return i18n.T("Custom.ImportFromCustom", sourceVersion, targetVersion, pluginListDisplay(sourcePlugins))
 	default:
 		// Destination custom, source standard
-		return fmt.Sprintf(
-			"Cannot import: version %s is a custom build, but version %s is a standard build.\n\n"+
-				"The standard version does not include your custom plugins.",
-			targetVersion, sourceVersion,
-		)
+		return i18n.T("Custom.ImportToCustom", targetVersion, sourceVersion)
 	}
 }
 
 // importMatchedCustomBuildWarning is shown when both sides share the exact same plugin list.
 func importMatchedCustomBuildWarning(sourceVersion, targetVersion string, plugins []string) string {
-	return fmt.Sprintf(
-		"Both versions %s and %s are custom builds with the same plugins:\n%s\n\n"+
-			"Import copies the settings, the uploaded files and the plugins that you added. "+
-			"Plugin configuration formats may still differ between tracker versions.\n\n"+
-			"Proceed only if you are confident the configuration data is compatible with version %s. "+
-			"If unsure, obtain a new custom package for version %s from your provider.",
-		sourceVersion, targetVersion,
-		pluginListDisplay(plugins),
-		targetVersion,
-		targetVersion,
-	)
+	return i18n.T("Custom.SamePlugins", sourceVersion, targetVersion, pluginListDisplay(plugins))
 }
 
 // importMismatchedCustomBuildWarning is shown when both sides are custom builds but with different plugin lists.
 func importMismatchedCustomBuildWarning(sourceVersion, targetVersion string, sourcePlugins, destPlugins []string) string {
-	return fmt.Sprintf(
-		"WARNING: Both versions are custom builds but have different plugins.\n\n"+
-			"Source (%s) plugins:      %s\n\n"+
-			"Destination (%s) plugins: %s\n\n"+
-			"Import copies the settings, the uploaded files and the plugins that you added. "+
-			"Proceed only if you are certain the destination custom build includes all the plugins required by the imported configuration.\n\n"+
-			"If unsure, obtain a new custom package for version %s from your provider.",
-		sourceVersion, pluginListDisplay(sourcePlugins),
-		targetVersion, pluginListDisplay(destPlugins),
-		targetVersion,
-	)
+	return i18n.T("Custom.DifferentPlugins", sourceVersion, targetVersion, pluginListDisplay(sourcePlugins), pluginListDisplay(destPlugins))
 }

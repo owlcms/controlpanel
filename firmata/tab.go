@@ -2,6 +2,7 @@ package firmata
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"image/color"
@@ -119,7 +120,7 @@ func GetInstallDir() string {
 }
 
 func checkJava(statusLabel *widget.Label) error {
-	statusLabel.SetText("Checking for the Java language runtime.")
+	statusLabel.SetText(i18n.T("Java.Checking"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 	stopButton.Hide()
@@ -129,7 +130,7 @@ func checkJava(statusLabel *widget.Label) error {
 
 	err := javacheck.CheckJava(statusLabel)
 	if err != nil {
-		statusLabel.SetText("Could not install a Java runtime.")
+		statusLabel.SetText(i18n.T("Java.InstallFailed"))
 		statusLabel.Refresh()
 		return err
 	}
@@ -150,21 +151,21 @@ func computeVersionScrollHeight(numVersions int) float32 {
 
 func uninstallAll() {
 	w := fyne.CurrentApp().Driver().AllWindows()[0]
-	dialog.ShowConfirm("Confirm Uninstall", "This will remove all the data and configurations currently stored.\nIf you proceed, this cannot be undone. Restarting the program will create new data.", func(confirm bool) {
+	dialog.ShowConfirm(i18n.T("Uninstall.Title"), i18n.T("Uninstall.TextOwlcms"), func(confirm bool) {
 		if !confirm {
 			return
 		}
 		log.Printf("Removing all data from: %s\n", installDir)
-		shared.RunWithBusyDialog(w, "Removing Firmata...",
+		shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "Firmata"),
 			func() error { return os.RemoveAll(installDir) },
 			func(err error) {
 				if err != nil {
 					log.Printf("Failed to remove all data: %v\n", err)
-					dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), w)
+					shared.ShowError(i18n.Error("Uninstall.Failed", err), w)
 					return
 				}
 				log.Println("All data removed successfully")
-				dialog.ShowInformation("Success", "All data removed successfully", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Uninstall.Done"), w)
 				// Do not quit the control panel; refresh UI to show uninstalled explanation
 				recomputeVersionList(mainWindow)
 			})
@@ -215,31 +216,14 @@ func HandleSignalCleanup() {
 	releaseJavaLock()
 }
 
-// CreateTab creates and returns the Firmata tab content
-// This should be called from the main application after the window is created
-func CreateTab(w fyne.Window) *fyne.Container {
-	// Initialize the firmata-specific components
-	initMain()
-	initConfig()
-	if err := InitEnv(); err != nil {
-		log.Printf("Failed to initialize Firmata environment: %v", err)
-		dialog.ShowError(fmt.Errorf("failed to initialize Firmata environment: %w", err), w)
-	}
-
-	// Store main window reference
-	mainWindow = w
-
-	log.Println("Creating Firmata tab content")
-
+// createRunningDisplay creates what the tab shows about a started Firmata. It is created once: when the tab is created
+// again in another language, the launch or the stop that is under way still uses it.
+func createRunningDisplay(w fyne.Window) {
 	// Create stop button and status label
-	stopButton = widget.NewButtonWithIcon("Stop", theme.CancelIcon(), nil)
+	stopButton = widget.NewButtonWithIcon(i18n.T("Common.Stop"), theme.CancelIcon(), nil)
 	stopButton.Importance = widget.DangerImportance // Dark red for stop action
 	statusLabel = widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord // Allow status messages to wrap
-
-	// Create containers
-	downloadContainer = container.NewVBox()
-	versionContainer = container.NewStack() // Use Stack so it expands in the center (replaces deprecated NewMax)
 
 	// Create URL hyperlink
 	urlLink = widget.NewHyperlink("", nil)
@@ -255,10 +239,61 @@ func CreateTab(w fyne.Window) *fyne.Container {
 
 	stopContainer = container.NewVBox(widget.NewSeparator(), stopButton, statusLabel, urlLink, appDirLink, tailLogLink)
 
+	startupLogHost = container.NewStack()
+	startupLogHost.Hide()
+
+	// Configure stop button behavior (confirm before stopping)
+	stopButton.OnTapped = func() {
+		log.Println("Stop button tapped")
+		confirmDialog := dialog.NewConfirm(
+			i18n.T("Program.ConfirmStop"),
+			i18n.T("Program.ConfirmStopText", "Firmata"),
+			func(confirm bool) {
+				if confirm {
+					stopProcess(currentProcess, currentVersion, stopButton, downloadContainer, versionContainer, statusLabel, w)
+				}
+			},
+			w,
+		)
+		confirmDialog.SetConfirmText(i18n.T("Common.Stop"))
+		confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
+		confirmDialog.Show()
+	}
+	stopButton.Hide()
+	stopContainer.Hide()
+}
+
+// CreateTab creates and returns the Firmata tab content. It is called again to show the tab in another language.
+func CreateTab(w fyne.Window) *fyne.Container {
+	// Initialize the firmata-specific components
+	initMain()
+	initConfig()
+	if err := InitEnv(); err != nil {
+		log.Printf("Failed to initialize Firmata environment: %v", err)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
+	}
+
+	// Store main window reference
+	mainWindow = w
+
+	log.Println("Creating Firmata tab content")
+
+	if stopContainer == nil {
+		createRunningDisplay(w)
+	}
+	if !startupLogHost.Visible() {
+		// created again, with its texts, at the next launch
+		startupLogContainer, startupLogText = nil, nil
+	}
+
+	// Create containers
+	downloadContainer = container.NewVBox()
+	versionContainer = container.NewStack() // Use Stack so it expands in the center (replaces deprecated NewMax)
+
 	// Initialize download titles
 	updateTitle = widget.NewRichTextFromMarkdown("")
 	updateTitleContainer = container.NewHBox(updateTitle)
-	downloadButtonTitle = widget.NewHyperlink("Click here to install additional versions.", nil)
+	downloadButtonTitle = widget.NewHyperlink(i18n.T("Tab.InstallAdditional"), nil)
 	downloadButtonTitle.OnTapped = func() {
 		if !downloadsShown {
 			ShowDownloadables()
@@ -267,26 +302,6 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		}
 	}
 	singleOrMultiVersionLabel = widget.NewLabel("")
-
-	// Configure stop button behavior (confirm before stopping)
-	stopButton.OnTapped = func() {
-		log.Println("Stop button tapped")
-		confirmDialog := dialog.NewConfirm(
-			"Confirm Stop",
-			"Stop the running Firmata process?",
-			func(confirm bool) {
-				if confirm {
-					stopProcess(currentProcess, currentVersion, stopButton, downloadContainer, versionContainer, statusLabel, w)
-				}
-			},
-			w,
-		)
-		confirmDialog.SetConfirmText("Stop")
-		confirmDialog.SetDismissText("Cancel")
-		confirmDialog.Show()
-	}
-	stopButton.Hide()
-	stopContainer.Hide()
 
 	// Create menu bar
 	menuBar := createMenuBar(w)
@@ -298,8 +313,6 @@ func CreateTab(w fyne.Window) *fyne.Container {
 	// Two different layouts:
 	// - Selection mode: version list (center) + download section (bottom)
 	// - Running mode: startup log host (center), no bottom section
-	startupLogHost = container.NewStack()
-	startupLogHost.Hide()
 
 	selectionContent = container.NewBorder(
 		nil,
@@ -326,7 +339,11 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		nil,       // Right
 		modeStack, // Center switches between selection/running layouts
 	)
-	statusLabel.SetText("Checking installation status...")
+	if IsRunning() {
+		redrawRunningDisplay(w)
+		return mainContent
+	}
+	statusLabel.SetText(i18n.T("Tab.CheckingInstallation"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 	stopContainer.Show()
@@ -412,6 +429,26 @@ func showVersionListMode() {
 	}
 }
 
+// redrawRunningDisplay shows the running Firmata after the tab was created again. The texts of a Firmata that is
+// starting are left as they are: they change when it is ready.
+func redrawRunningDisplay(w fyne.Window) {
+	// the end of Firmata shows the version list without filling it
+	setupReleaseDropdown(w)
+	recomputeVersionList(w)
+	checkForNewerVersion()
+	setFirmataTabModeRunning()
+	if !urlLink.Visible() {
+		return
+	}
+	pid := 0
+	if currentProcess != nil {
+		pid = currentProcess.Process.Pid
+	} else {
+		pid = int(adoptedProcess.PID)
+	}
+	showFirmataRunning(currentVersion, urlLink.URL.Port(), pid)
+}
+
 // setFirmataTabModeRunning switches the tab into the running layout (no version picker).
 func setFirmataTabModeRunning() {
 	showRunningLayout()
@@ -437,7 +474,7 @@ func setFirmataTabModeRunning() {
 }
 
 func createOptionsMenu(w fyne.Window) *widget.Button {
-	setPortItem := fyne.NewMenuItem("Default Port Number", func() {
+	setPortItem := fyne.NewMenuItem(i18n.T("Tab.DefaultPort"), func() {
 		showDefaultPortDialog(w)
 	})
 	return shared.CreateMenuButton("Options", []*fyne.MenuItem{setPortItem})
@@ -447,17 +484,17 @@ func showDefaultPortDialog(w fyne.Window) {
 	portEntry := widget.NewEntry()
 	portEntry.SetPlaceHolder("8090")
 	portEntry.SetText(GetPort())
-	portStatusLabel := widget.NewLabel("Selected port will apply to future installs. To change the port on an already installed version, use the Option menu for that version.")
+	portStatusLabel := widget.NewLabel(i18n.T("Port.FutureInstalls", i18n.T("Common.Options")))
 	portStatusLabel.Wrapping = fyne.TextWrapWord
 	content := container.NewVBox(
-		widget.NewForm(widget.NewFormItem("Port Number", portEntry)),
+		widget.NewForm(widget.NewFormItem(i18n.T("Port.Number"), portEntry)),
 		portStatusLabel,
 	)
 
 	d := dialog.NewCustomConfirm(
-		"Default Firmata Port Number",
-		"Save",
-		"Cancel",
+		i18n.T("Tab.DefaultPort"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -467,12 +504,12 @@ func showDefaultPortDialog(w fyne.Window) {
 			newPort := strings.TrimSpace(portEntry.Text)
 			portNumber, err := strconv.Atoi(newPort)
 			if newPort == "" || err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			if err := SaveProperty("FIRMATA_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save Firmata port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 		},
@@ -486,19 +523,19 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 	portEntry := widget.NewEntry()
 	portEntry.SetPlaceHolder("8090")
 	portEntry.SetText(GetPortForRelease(version))
-	portStatusLabel := widget.NewLabel(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+	portStatusLabel := widget.NewLabel(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	portEntry.OnChanged = func(_ string) {
-		portStatusLabel.SetText(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+		portStatusLabel.SetText(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	}
 
 	content := container.NewVBox(
-		widget.NewForm(widget.NewFormItem("Port Number", portEntry)),
+		widget.NewForm(widget.NewFormItem(i18n.T("Port.Number"), portEntry)),
 		portStatusLabel,
 	)
 	d := dialog.NewCustomConfirm(
-		"Firmata Port Number",
-		"Save",
-		"Cancel",
+		i18n.T("Port.Title", "Firmata"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -508,15 +545,15 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 			newPort := strings.TrimSpace(portEntry.Text)
 			portNumber, err := strconv.Atoi(newPort)
 			if newPort == "" || err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 			if err := SavePropertyForRelease(version, "FIRMATA_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save Firmata port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 
-			dialog.ShowInformation("Firmata Port Updated", fmt.Sprintf("Firmata port for version %s set to %s. Restart Firmata for that version to apply the new port.", version, newPort), w)
+			dialog.ShowInformation(i18n.T("Port.Updated"), i18n.T("Port.UpdatedText", "Firmata "+version, newPort), w)
 		},
 		w,
 	)
@@ -527,12 +564,12 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 func createMenuBar(w fyne.Window) *fyne.Container {
 	// Create the File menu button with popup
 	fileMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Open Firmata Installation Directory", func() {
+		fyne.NewMenuItem(i18n.T("Tab.OpenInstallDirectory", "Firmata"), func() {
 			if err := shared.OpenFileExplorer(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open installation directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Refresh Available Versions", func() {
+		fyne.NewMenuItem(i18n.T("Tab.RefreshVersions"), func() {
 			refreshAvailableVersions(w)
 		}),
 		fyne.NewMenuItemSeparator(),
@@ -544,7 +581,7 @@ func createMenuBar(w fyne.Window) *fyne.Container {
 		// fyne.NewMenuItem("Remove Firmata Java", func() {
 		// 	removeJava()
 		// }),
-		fyne.NewMenuItem("Uninstall Firmata", func() {
+		fyne.NewMenuItem(i18n.T("Tab.Uninstall", "Firmata"), func() {
 			uninstallAll()
 		}),
 	}
@@ -552,11 +589,11 @@ func createMenuBar(w fyne.Window) *fyne.Container {
 
 	// Create the Processes menu button with popup
 	processMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Kill Already Running Process", func() {
+		fyne.NewMenuItem(i18n.T("Tab.KillProcess"), func() {
 			if err := killLockingProcess(); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to kill already running process: %w", err), w)
+				shared.ShowError(i18n.Error("Error.KillProcess", err), w)
 			} else {
-				dialog.ShowInformation("Success", "Successfully killed the already running process", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Port.ProcessStopped"), w)
 			}
 		}),
 	}
@@ -578,7 +615,7 @@ func refreshAvailableVersions(w fyne.Window) {
 		releases, err := fetchReleases()
 		fyne.Do(func() {
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("failed to refresh available versions: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Refresh", err), w)
 				return
 			}
 			allReleases = releases
@@ -678,7 +715,7 @@ func ShowDownloadables() {
 	if len(allReleases) == 0 {
 		if downloadContainer != nil {
 			downloadContainer.Objects = []fyne.CanvasObject{
-				widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+				widget.NewLabel(i18n.T("Tab.NotConnected")),
 			}
 			downloadContainer.Refresh()
 		}
@@ -712,7 +749,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 	owlcmsDir := installDir
 	if _, err := os.Stat(owlcmsDir); os.IsNotExist(err) {
 		if err := shared.EnsureDir0755(owlcmsDir); err != nil {
-			dialog.ShowError(fmt.Errorf("creating firmata directory: %w", err), w)
+			shared.ShowError(i18n.Error("Install.Failed", err), w)
 			return
 		}
 	}
@@ -720,7 +757,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 	// Show progress dialog with progress bar
 	cancel := make(chan bool)
 	progressDialog, progressBar := customdialog.NewDownloadDialog(
-		"Installing owlcms-firmata",
+		i18n.T("Install.Installing", "Firmata"),
 		w,
 		cancel)
 	progressDialog.Show()
@@ -730,7 +767,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 		if err := shared.EnsureDir0755(extractPath); err != nil {
 			fyne.Do(func() {
 				progressDialog.Hide()
-				dialog.ShowError(fmt.Errorf("creating firmata version directory: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 			})
 			return
 		}
@@ -752,7 +789,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 			fyne.Do(func() {
 				progressDialog.Hide()
 				if !cancelled {
-					dialog.ShowError(fmt.Errorf("download failed: %w", err), w)
+					shared.ShowError(i18n.Error("Install.Failed", err), w)
 				}
 			})
 			return
@@ -765,7 +802,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 			log.Println("Installation completed but env.properties initialization failed")
 			fyne.Do(func() {
 				progressDialog.Hide()
-				customdialog.ShowWideError(fmt.Errorf("installation completed but failed to create configuration file: %w\n\nYou may need to check permissions on the installation directory", err), w)
+				customdialog.ShowWideError(i18n.Error("Install.ConfigFailed", err), w)
 				setFirmataTabMode(w)
 			})
 			return
@@ -773,25 +810,21 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 		if err := EnsureReleaseEnvFromParent(version); err != nil {
 			fyne.Do(func() {
 				progressDialog.Hide()
-				customdialog.ShowWideError(fmt.Errorf("installation completed but failed to create release configuration: %w", err), w)
+				customdialog.ShowWideError(i18n.Error("Install.ConfigFailed", err), w)
 			})
 			return
 		}
 
 		// Show success panel with installation details
-		message := fmt.Sprintf(
-			"Successfully installed owlcms-firmata version %s\n\n"+
-				"Location: %s\n\n"+
-				"The program files have been extracted to the above directory.",
-			version, extractPath)
+		message := i18n.T("Install.CompleteText", "Firmata "+version) + "\n\n" + extractPath
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true})
 
 		fyne.Do(func() {
 			progressDialog.Hide()
-			dialog.ShowInformation("Installation Complete", message, w)
+			dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 			if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
-				dialog.ShowError(runtimeErr, w)
+				shared.ShowError(runtimeErr, w)
 			}
 			HideDownloadables()
 			setFirmataTabMode(w)
@@ -803,8 +836,8 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 func confirmInstallAdditionalVersion(release string) {
 	version := shared.ExtractSemver(release)
 	dialog.ShowConfirm(
-		"Confirm Download",
-		fmt.Sprintf("Do you want to download and install owlcms-firmata version %s?", version),
+		i18n.T("Install.ConfirmDownload"),
+		i18n.T("Install.ConfirmDownloadText", "Firmata "+version),
 		func(ok bool) {
 			if ok {
 				downloadAndInstallVersion(version, mainWindow)
@@ -822,11 +855,11 @@ func checkForNewerVersion() {
 		log.Printf("Latest installed version: %s\n", latestInstalled)
 
 		if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
-			messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+			messageBox := shared.CreateUpdatesNotification(updates, i18n.T("Tab.InstallAsNew"),
 				func(version string) string { return "https://github.com/owlcms/firmata/releases/tag/" + version },
 				confirmInstallAdditionalVersion,
 				func(string) *widget.Hyperlink {
-					return shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/firmata/releases")
+					return shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), "https://github.com/owlcms/firmata/releases")
 				})
 			updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 			updateTitleContainer.Refresh()
@@ -837,20 +870,20 @@ func checkForNewerVersion() {
 		// If we get here, no newer version was found
 		releaseURL := fmt.Sprintf("https://github.com/owlcms/firmata/releases/tag/%s", latestInstalled)
 		parsedURL, _ := url.Parse(releaseURL)
-		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
+		releaseNotesLink := widget.NewHyperlink(i18n.T("Common.ReleaseNotes"), parsedURL)
 		// Ensure hyperlink visible for installed prerelease/stable
 		releaseNotesLink.Show()
 		// Log what we think is installed for debugging
 		log.Printf("Firmata:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
 		messageBox := container.NewHBox(
-			widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
+			widget.NewLabel(func() string {
 				if containsPreReleaseTag(latestInstalled) {
-					return "prerelease"
+					return i18n.T("Tab.LatestPrerelease", latestInstalled)
 				}
-				return "stable"
-			}(), latestInstalled)),
+				return i18n.T("Tab.LatestStable", latestInstalled)
+			}()),
 			releaseNotesLink,
-			shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/firmata/releases"),
+			shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), "https://github.com/owlcms/firmata/releases"),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
@@ -864,7 +897,7 @@ func checkForNewerVersion() {
 		}
 	} else {
 		messageBox := container.NewHBox(
-			widget.NewLabel("No version is installed."),
+			widget.NewLabel(i18n.T("Tab.NoVersion")),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()

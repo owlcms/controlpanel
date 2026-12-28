@@ -31,7 +31,7 @@ static int ensureCameraAccess(void) {
 */
 import "C"
 
-import "fmt"
+import "controlpanel/shared/i18n"
 
 // EnsureCameraPermission makes sure the control panel holds macOS camera
 // authorization before a video child process is spawned. Child processes
@@ -43,6 +43,5 @@ func EnsureCameraPermission() error {
 	if C.ensureCameraAccess() == 0 {
 		return nil
 	}
-	return fmt.Errorf("camera access is denied for the OWLCMS control panel.\n" +
-		"Enable it in System Settings → Privacy & Security → Camera, then launch the video module again")
+	return i18n.Error("Camera.Denied")
 }

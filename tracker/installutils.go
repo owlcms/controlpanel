@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"io"
@@ -37,7 +38,7 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 	selectSaveZip func(fyne.Window, string, func(string, error))) {
 	versions := getAllInstalledVersions()
 	if len(versions) == 0 {
-		dialog.ShowError(fmt.Errorf("no versions installed to zip"), w)
+		shared.ShowError(i18n.Error("Zip.Failed", i18n.Error("Tab.NoVersion")), w)
 		return
 	}
 
@@ -48,11 +49,11 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 		versionSelect.Selected = versions[0]
 	}
 
-	dialog.ShowForm("Zip Current Setup",
-		"Create ZIP",
-		"Cancel",
+	dialog.ShowForm(i18n.T("Zip.Title"),
+		i18n.T("Zip.Create"),
+		i18n.T("Fyne.Cancel"),
 		[]*widget.FormItem{
-			widget.NewFormItem("Select version to zip", versionSelectContainer),
+			widget.NewFormItem(i18n.T("Zip.Select"), versionSelectContainer),
 		},
 		func(ok bool) {
 			if !ok || versionSelect.Selected == "" {
@@ -64,13 +65,13 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 
 			// Check if directory exists
 			if _, err := os.Stat(sourceDir); os.IsNotExist(err) {
-				dialog.ShowError(fmt.Errorf("version directory does not exist: %s", version), w)
+				shared.ShowError(i18n.Error("Version.NotFound", version), w)
 				return
 			}
 
 			// Validate version name (allows Unicode in metadata)
 			if err := shared.ValidateVersionName(version); err != nil {
-				dialog.ShowError(fmt.Errorf("invalid version name: %w", err), w)
+				shared.ShowError(i18n.Error("Version.InvalidName", err), w)
 				return
 			}
 
@@ -88,7 +89,7 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 			// Ask user where to save the zip file using platform-specific dialog
 			selectSaveZip(w, zipFileName, func(zipPath string, err error) {
 				if err != nil {
-					dialog.ShowError(fmt.Errorf("failed to select save location: %w", err), w)
+					shared.ShowError(i18n.Error("Common.SelectionFailed", err), w)
 					return
 				}
 				if zipPath == "" {
@@ -98,11 +99,11 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 
 				// Create progress dialog
 				progressBar := widget.NewProgressBar()
-				messageLabel := widget.NewLabel(fmt.Sprintf("Creating ZIP file for version %s...", version))
+				messageLabel := widget.NewLabel(i18n.T("Zip.Creating", version))
 				progressContent := container.NewVBox(messageLabel, progressBar)
 				progressDialog := dialog.NewCustom(
-					"Creating ZIP",
-					"Please wait...",
+					i18n.T("Zip.Create"),
+					i18n.T("Common.PleaseWait"),
 					progressContent,
 					w)
 				progressDialog.Show()
@@ -119,14 +120,14 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 
 					if err != nil {
 						fyne.Do(func() {
-							dialog.ShowError(fmt.Errorf("failed to create ZIP file: %w", err), w)
+							shared.ShowError(i18n.Error("Zip.Failed", err), w)
 						})
 						return
 					}
 
 					fyne.Do(func() {
-						dialog.ShowInformation("Success",
-							fmt.Sprintf("Successfully created ZIP file:\n%s", zipPath), w)
+						dialog.ShowInformation(i18n.T("Common.Success"),
+							i18n.T("Zip.Created")+"\n"+zipPath, w)
 					})
 				}()
 			})
@@ -205,11 +206,11 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 	shared.PromptForInstallVersionName(trackerInstallDir, version, w, func(finalVersionName string) {
 		progressBar := widget.NewProgressBar()
 		progressBar.SetValue(0.01)
-		messageLabel := widget.NewLabel(fmt.Sprintf("Installing Tracker %s from local file...", finalVersionName))
+		messageLabel := widget.NewLabel(i18n.T("Install.FromFile", "Tracker "+finalVersionName))
 		content := container.NewVBox(messageLabel, progressBar)
 		progressDialog := dialog.NewCustom(
-			"Installing Tracker",
-			"Please wait...",
+			i18n.T("Install.Installing", "Tracker"),
+			i18n.T("Common.PleaseWait"),
 			content,
 			w)
 		progressDialog.Show()
@@ -219,7 +220,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 		if _, err := os.Stat(trackerDir); os.IsNotExist(err) {
 			if err := shared.EnsureDir0755(trackerDir); err != nil {
 				progressDialog.Hide()
-				dialog.ShowError(fmt.Errorf("creating tracker directory: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 				return
 			}
 		}
@@ -227,7 +228,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 		originalFileName := filepath.Base(zipPath)
 		destOriginalPath := filepath.Join(trackerDir, originalFileName)
 
-		messageLabel.SetText("Copying ZIP file...")
+		messageLabel.SetText(i18n.T("Install.CopyingZip"))
 		messageLabel.Refresh()
 
 		progressBar.SetValue(0.02)
@@ -237,7 +238,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 			err := copyFile(zipPath, destOriginalPath)
 			if err != nil {
 				progressDialog.Hide()
-				dialog.ShowError(fmt.Errorf("failed to copy ZIP file: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 				return
 			}
 		}
@@ -246,7 +247,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 			finalExtractPath := filepath.Join(trackerDir, finalVersionName)
 
 			fyne.Do(func() {
-				messageLabel.SetText("Extracting files...")
+				messageLabel.SetText(i18n.T("Install.ExtractingFiles"))
 				messageLabel.Refresh()
 			})
 
@@ -263,14 +264,14 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 			if err != nil {
 				fyne.Do(func() {
 					progressDialog.Hide()
-					dialog.ShowError(fmt.Errorf("extraction failed: %w", err), w)
+					shared.ShowError(i18n.Error("Install.Failed", err), w)
 				})
 				return
 			}
 			if err := EnsureReleaseEnvFromParent(finalVersionName); err != nil {
 				fyne.Do(func() {
 					progressDialog.Hide()
-					dialog.ShowError(fmt.Errorf("creating release env.properties: %w", err), w)
+					shared.ShowError(i18n.Error("Install.ConfigFailed", err), w)
 				})
 				return
 			}
@@ -293,9 +294,9 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, trackerInstallD
 				initializeTab(w)
 				updateExplanation()
 				progressDialog.Hide()
-				dialog.ShowInformation("Installation Complete", message, w)
+				dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 				if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
-					dialog.ShowError(runtimeErr, w)
+					shared.ShowError(runtimeErr, w)
 				}
 				recomputeVersionList(w)
 				checkForNewerVersion()

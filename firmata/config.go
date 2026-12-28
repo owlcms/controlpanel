@@ -2,6 +2,7 @@ package firmata
 
 import (
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -116,7 +117,7 @@ func EnsureParentEnvDefaults() error {
 func EnsureEnvWithDialog(w fyne.Window) bool {
 	if err := EnsureParentEnvDefaults(); err != nil {
 		log.Printf("Failed to initialize env.properties: %v", err)
-		errorMsg := fmt.Errorf("installation completed but failed to create configuration file: %w\n\nYou may need to check permissions on the installation directory", err)
+		errorMsg := i18n.Error("Install.ConfigFailed", err)
 		customdialog.ShowWideError(errorMsg, w)
 		return false
 	}

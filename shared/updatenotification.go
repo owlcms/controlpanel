@@ -1,7 +1,7 @@
 package shared
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 	"image/color"
 	"net/url"
 
@@ -13,8 +13,12 @@ import (
 
 // CreateUpdateNotification creates a notification message box with a warning icon,
 // message text, and install/release notes links
-func CreateUpdateNotification(versionType, releaseVersion string, installLink, releaseNotesLink *widget.Hyperlink) fyne.CanvasObject {
-	messageLabel := widget.NewLabel(fmt.Sprintf("A more recent %s version %s is available.", versionType, releaseVersion))
+func CreateUpdateNotification(prerelease bool, releaseVersion string, installLink, releaseNotesLink *widget.Hyperlink) fyne.CanvasObject {
+	message := i18n.T("Tab.NewerStable", releaseVersion)
+	if prerelease {
+		message = i18n.T("Tab.NewerPrerelease", releaseVersion)
+	}
+	messageLabel := widget.NewLabel(message)
 	messageLabel.TextStyle = fyne.TextStyle{Bold: true, Underline: true}
 	warningIcon := canvas.NewText("⚠️", color.Black)
 	warningIcon.TextSize = 20
@@ -33,14 +37,10 @@ func NewAllReleasesLink(text, releasesURL string) *widget.Hyperlink {
 func CreateUpdatesNotification(updates []string, installLabel string, notesURL func(string) string, install func(string), allReleasesLink func(string) *widget.Hyperlink) fyne.CanvasObject {
 	content := container.NewVBox()
 	for _, update := range updates {
-		versionType := "stable"
-		if IsPrerelease(ExtractSemver(update)) {
-			versionType = "prerelease"
-		}
 		installLink := widget.NewHyperlink(installLabel, nil)
 		installLink.OnTapped = func() { install(update) }
 		parsedURL, _ := url.Parse(notesURL(update))
-		line := CreateUpdateNotification(versionType, ExtractSemver(update), installLink, widget.NewHyperlink("Release Notes", parsedURL)).(*fyne.Container)
+		line := CreateUpdateNotification(IsPrerelease(ExtractSemver(update)), ExtractSemver(update), installLink, widget.NewHyperlink(i18n.T("Common.ReleaseNotes"), parsedURL)).(*fyne.Container)
 		line.Add(allReleasesLink(update))
 		content.Add(line)
 	}

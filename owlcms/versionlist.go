@@ -2,6 +2,7 @@ package owlcms
 
 import (
 	"archive/zip"
+	"controlpanel/shared/i18n"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -178,41 +179,41 @@ func createVersionList(w fyne.Window, stopBtn *widget.Button) *widget.List {
 
 func createVersionOptionsButton(w fyne.Window, version string, launchButton, stopBtn *widget.Button, buttonContainer *fyne.Container) {
 	menuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Port Number", func() {
+		fyne.NewMenuItem(i18n.T("Port.Number"), func() {
 			showPortNumberDialogForVersion(w, version)
 		}),
-		fyne.NewMenuItem("Tracker Connection", func() {
+		fyne.NewMenuItem(i18n.T("Connection.Title"), func() {
 			showTrackerConnectionDialogForVersion(w, version)
 		}),
 	}
 	// offered only while the checkpoints folder holds an export, and only for versions that can start from it
 	if folder := GetCheckpointFolder(); folder != "" && canLaunchFromCheckpoint(version) {
 		if export, err := checkpointExport(folder); err == nil {
-			menuItems = append(menuItems, fyne.NewMenuItemSeparator(), fyne.NewMenuItem("Launch from Checkpoint", func() {
+			menuItems = append(menuItems, fyne.NewMenuItemSeparator(), fyne.NewMenuItem(i18n.T("Checkpoint.Launch"), func() {
 				confirmLaunchFromCheckpoint(w, version, folder, export, launchButton, stopBtn)
 			}))
 		}
 	}
 
-	buttonContainer.Add(container.NewPadded(shared.CreateMenuButton("Options", menuItems)))
+	buttonContainer.Add(container.NewPadded(shared.CreateMenuButton(i18n.T("Common.Options"), menuItems)))
 }
 
 func createImportButton(versions []string, version string, w fyne.Window, buttonContainer *fyne.Container) {
-	importButton := widget.NewButton("Import", nil)
+	importButton := widget.NewButton(i18n.T("Common.Import"), nil)
 	importButton.Show()
 	importButton.OnTapped = func() {
-		extractOption := fmt.Sprintf("%s (extract from distribution)", version)
+		extractOption := i18n.T("Import.Extract", version)
 		sourceVersions := append([]string{extractOption}, filterVersions(versions, version)...)
 		sourceVersionDropdown := widget.NewSelect(sourceVersions, func(selected string) {})
 		// Wrap in a fixed-size container to ensure adequate width
 		selectContainer := container.NewGridWrap(fyne.NewSize(380, 35), sourceVersionDropdown)
-		dryRunCheck := widget.NewCheck("Create a dry-run report (no files changed)", nil)
+		dryRunCheck := widget.NewCheck(i18n.T("Import.DryRun"), nil)
 
-		dialog.ShowForm("Import Data and Config",
-			"Import",
-			"Cancel",
+		dialog.ShowForm(i18n.T("Import.Title"),
+			i18n.T("Common.Import"),
+			i18n.T("Fyne.Cancel"),
 			[]*widget.FormItem{
-				widget.NewFormItem("Copy from version", selectContainer),
+				widget.NewFormItem(i18n.T("Import.CopyFrom"), selectContainer),
 				widget.NewFormItem("", dryRunCheck),
 			},
 			func(ok bool) {
@@ -222,7 +223,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 
 				selected := sourceVersionDropdown.Selected
 				if selected == "" {
-					dialog.ShowError(fmt.Errorf("source version cannot be empty"), w)
+					shared.ShowError(i18n.Error("Import.SourceRequired"), w)
 					return
 				}
 
@@ -233,12 +234,12 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 							fyne.Do(func() {
 								if err != nil {
 									log.Printf("Error while generating dry-run extraction report: %v\n", err)
-									dialog.ShowError(fmt.Errorf("failed to create dry-run report: %w", err), w)
+									shared.ShowError(i18n.Error("Import.ReportFailed", err), w)
 									return
 								}
 								showMigrationReportDialog(
-									"Dry-Run Extraction Report",
-									fmt.Sprintf("Dry-run report saved (no files were modified):\n\n%s", reportPath),
+									i18n.T("Import.ReportTitle"),
+									i18n.T("Import.ReportSaved")+"\n\n"+reportPath,
 									reportPath,
 									w,
 								)
@@ -247,10 +248,8 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 						return
 					}
 
-					confirmMsg := fmt.Sprintf("This will extract locally customizable files from version %s into its local/ folder.\n\n"+
-						"Existing files in local/ will NOT be overwritten, and your database and env.properties will not be changed.\n\n"+
-						"Do you want to continue?", version)
-					dialog.ShowConfirm("Extract from Distribution",
+					confirmMsg := i18n.T("Import.ExtractConfirm", version)
+					dialog.ShowConfirm(i18n.T("Import.ExtractTitle"),
 						confirmMsg,
 						func(confirmed bool) {
 							if !confirmed {
@@ -261,15 +260,15 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 								fyne.Do(func() {
 									if err != nil {
 										log.Printf("Error while extracting distribution files: %v\n", err)
-										dialog.ShowError(fmt.Errorf("failed to extract distribution files: %w", err), w)
+										shared.ShowError(i18n.Error("Import.ExtractFailed", err), w)
 										return
 									}
-									msg := fmt.Sprintf("Successfully extracted customizable files from version %s", version)
+									msg := i18n.T("Import.ExtractDoneText", version)
 									if reportPath != "" {
-										showMigrationReportDialog("Extraction Complete", msg, reportPath, w)
+										showMigrationReportDialog(i18n.T("Import.ExtractDone"), msg, reportPath, w)
 										return
 									}
-									dialog.ShowInformation("Extraction Complete", msg, w)
+									dialog.ShowInformation(i18n.T("Import.ExtractDone"), msg, w)
 								})
 							}()
 						},
@@ -281,7 +280,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 				sourceDir := filepath.Join(installDir, sourceVersion)
 
 				if _, err := os.Stat(sourceDir); os.IsNotExist(err) {
-					dialog.ShowError(fmt.Errorf("source version %s does not exist", sourceVersion), w)
+					shared.ShowError(i18n.Error("Version.NotFound", sourceVersion), w)
 					return
 				}
 
@@ -291,12 +290,12 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 						fyne.Do(func() {
 							if err != nil {
 								log.Printf("Error while generating dry-run migration report: %v\n", err)
-								dialog.ShowError(fmt.Errorf("failed to create dry-run report: %w", err), w)
+								shared.ShowError(i18n.Error("Import.ReportFailed", err), w)
 								return
 							}
 							showMigrationReportDialog(
-								"Dry-Run Migration Report",
-								fmt.Sprintf("Dry-run report saved (no files were modified):\n\n%s", reportPath),
+								i18n.T("Import.ReportTitle"),
+								i18n.T("Import.ReportSaved")+"\n\n"+reportPath,
 								reportPath,
 								w,
 							)
@@ -314,7 +313,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 					}
 					fyne.Do(func() {
 						if err != nil {
-							dialog.ShowError(err, w)
+							shared.ShowError(err, w)
 							return
 						}
 						shared.ConfirmImport(w, importWarning(sourceVersion, version), sourceVersion, version, plugins, func(choosePlugins shared.ChooseTrackerPlugins) {
@@ -330,12 +329,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 
 // importWarning tells what an import replaces.
 func importWarning(sourceVersion, version string) string {
-	return fmt.Sprintf("⚠️ WARNING: Import Process\n\n"+
-		"This will:\n"+
-		"1. Replace the database and the settings of version %s with those of version %s\n"+
-		"2. Replace any local files in version %s (any changes you made directly in version %s will be LOST)\n"+
-		"3. Copy local additions and modifications from version %s (skipping files that match the distribution)",
-		version, sourceVersion, version, version, sourceVersion)
+	return i18n.T("Import.Warning", version, sourceVersion)
 }
 
 func runImport(sourceVersion, version string, choosePlugins shared.ChooseTrackerPlugins, w fyne.Window) {
@@ -347,37 +341,37 @@ func runImport(sourceVersion, version string, choosePlugins shared.ChooseTracker
 					return
 				}
 				log.Printf("Error while processing local files: %v\n", err)
-				dialog.ShowError(fmt.Errorf("failed to process local files: %w", err), w)
+				shared.ShowError(i18n.Error("Import.Failed", err), w)
 				return
 			}
-			msg := fmt.Sprintf("Successfully imported data and settings from version %s to version %s", sourceVersion, version)
+			msg := i18n.T("Import.CompleteText", sourceVersion, version)
 			if res.MigrationReportPath != "" {
-				showMigrationReportDialog("Import Complete", msg, res.MigrationReportPath, w)
+				showMigrationReportDialog(i18n.T("Import.Complete"), msg, res.MigrationReportPath, w)
 				return
 			}
-			dialog.ShowInformation("Import Complete", msg, w)
+			dialog.ShowInformation(i18n.T("Import.Complete"), msg, w)
 		})
 	}()
 }
 
 func showMigrationReportDialog(title, message, reportPath string, w fyne.Window) {
-	openReportLink := widget.NewHyperlink("Open report", nil)
+	openReportLink := widget.NewHyperlink(i18n.T("Common.OpenReport"), nil)
 	openReportLink.OnTapped = func() {
 		if err := shared.OpenFile(reportPath); err != nil {
-			dialog.ShowError(err, w)
+			shared.ShowError(err, w)
 		}
 	}
-	openFolderLink := widget.NewHyperlink("Open folder", nil)
+	openFolderLink := widget.NewHyperlink(i18n.T("Common.OpenFolder"), nil)
 	openFolderLink.OnTapped = func() {
 		if err := shared.OpenFileExplorer(filepath.Dir(reportPath)); err != nil {
-			dialog.ShowError(err, w)
+			shared.ShowError(err, w)
 		}
 	}
 	content := container.NewVBox(
 		widget.NewLabel(message),
 		container.NewHBox(openReportLink, openFolderLink),
 	)
-	dialog.NewCustom(title, "OK", content, w).Show()
+	dialog.NewCustom(title, i18n.T("Fyne.OK"), content, w).Show()
 }
 
 func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
@@ -393,27 +387,27 @@ func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Con
 		return
 	}
 
-	updateButton := widget.NewButton("Update", nil)
+	updateButton := widget.NewButton("", nil)
 	if adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w) {
 		buttonContainer.Add(container.NewPadded(updateButton))
 	}
 }
 
 func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	removeButton := widget.NewButton("Remove", nil)
+	removeButton := widget.NewButton(i18n.T("Common.Remove"), nil)
 	removeButton.OnTapped = func() {
-		dialog.ShowConfirm("Confirm Remove",
-			fmt.Sprintf("Do you want to remove OWLCMS version %s?", version),
+		dialog.ShowConfirm(i18n.T("Version.RemoveTitle"),
+			i18n.T("Version.RemoveText", "OWLCMS "+version),
 			func(ok bool) {
 				if !ok {
 					return
 				}
 
-				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing OWLCMS %s...", version),
+				shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "OWLCMS "+version),
 					func() error { return RemoveInstalledVersion(version) },
 					func(err error) {
 						if err != nil {
-							dialog.ShowError(fmt.Errorf("failed to remove OWLCMS %s: %w", version, err), w)
+							shared.ShowError(i18n.Error("Version.RemoveFailed", "OWLCMS "+version, err), w)
 							return
 						}
 
@@ -431,13 +425,13 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 }
 
 func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Container) *widget.Button {
-	filesButton := widget.NewButton("Files", nil)
+	filesButton := widget.NewButton(i18n.T("Common.Files"), nil)
 	filesButton.Resize(fyne.NewSize(80, 25))
-	filesButton.SetText("Files")
+	filesButton.SetText(i18n.T("Common.Files"))
 	filesButton.OnTapped = func() {
 		versionDir := filepath.Join(installDir, version)
 		if err := shared.OpenFileExplorer(versionDir); err != nil {
-			dialog.ShowError(fmt.Errorf("failed to open file explorer for %s: %w", versionDir, err), w)
+			shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 		}
 	}
 	buttonContainer.Add(container.NewPadded(filesButton))
@@ -445,13 +439,13 @@ func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Cont
 }
 
 func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, buttonContainer *fyne.Container) *widget.Button {
-	launchButton := widget.NewButton("Launch", nil)
+	launchButton := widget.NewButton(i18n.T("Common.Launch"), nil)
 	launchButton.Resize(fyne.NewSize(80, 25))
 	launchButton.Importance = widget.HighImportance
-	launchButton.SetText("Launch")
+	launchButton.SetText(i18n.T("Common.Launch"))
 	launchButton.OnTapped = func() {
 		if currentProcess != nil {
-			dialog.ShowError(fmt.Errorf("OWLCMS is already running"), w)
+			shared.ShowError(i18n.Error("Program.AlreadyRunning", "OWLCMS"), w)
 			return
 		}
 
@@ -465,7 +459,7 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 				}
 
 				if err := launchOwlcms(version, launchButton, stopBtn); err != nil {
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 					return
 				}
 			})
@@ -481,13 +475,11 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 // folder. Meant for when the machine that was running OWLCMS is lost.
 func confirmLaunchFromCheckpoint(w fyne.Window, version, folder, export string, launchButton, stopBtn *widget.Button) {
 	if currentProcess != nil {
-		dialog.ShowError(fmt.Errorf("OWLCMS is already running"), w)
+		shared.ShowError(i18n.Error("Program.AlreadyRunning", "OWLCMS"), w)
 		return
 	}
-	message := fmt.Sprintf("Launch OWLCMS %s from the checkpoints folder\n%s ?\n\n"+
-		"The database will be replaced by %s.\n"+
-		"Use this only when the machine that was running OWLCMS is no longer available.", version, folder, export)
-	dialog.ShowConfirm("Launch from Checkpoint", message, func(confirmed bool) {
+	message := i18n.T("Checkpoint.LaunchText", "OWLCMS "+version, folder, export)
+	dialog.ShowConfirm(i18n.T("Checkpoint.Launch"), message, func(confirmed bool) {
 		if !confirmed {
 			return
 		}
@@ -498,7 +490,7 @@ func confirmLaunchFromCheckpoint(w fyne.Window, version, folder, export string, 
 				return
 			}
 			if err := launchOwlcmsLoading(version, folder, launchButton, stopBtn); err != nil {
-				dialog.ShowError(err, w)
+				shared.ShowError(err, w)
 			}
 		})
 	}, w)
@@ -519,18 +511,18 @@ func adjustUpdateButton(mostRecent string, version string, updateButton *widget.
 		}
 
 		targetInstallVersion := computeUpdateTargetVersion(version, mostRecent)
-		updateButton.SetText(fmt.Sprintf("Update to %s", targetInstallVersion))
+		updateButton.SetText(i18n.T("Version.UpdateTo", targetInstallVersion))
 		updateButton.OnTapped = func() {
 			if running, err := FindRunningOwlcms(); err != nil {
 				log.Printf("Cannot determine whether OWLCMS is running before update: %v", err)
 			} else if running != nil {
-				dialog.ShowError(fmt.Errorf("OWLCMS is already running with PID %d on port %s.\nStop it first. You can use the 'Processes' menu to stop it before updating",
-					running.Assessment.Listener.PID, running.Port), w)
+				shared.ShowError(i18n.Error("Update.StopFirst", "OWLCMS",
+					running.Assessment.Listener.PID, running.Port, i18n.T("Common.Processes")), w)
 				return
 			}
 
-			confirmDialog := dialog.NewConfirm("Backup Suggestion",
-				"The update process keeps your current version intact so you can revert if needed.\n\nBut we nevertheless suggest that you take a backup of your current database using the 'Export Database' button of the 'Prepare Competition' page.",
+			confirmDialog := dialog.NewConfirm(i18n.T("Update.BackupTitle"),
+				i18n.T("Update.BackupText"),
 				func(confirm bool) {
 					if confirm {
 						updateVersion(version, mostRecent, w)
@@ -538,8 +530,8 @@ func adjustUpdateButton(mostRecent string, version string, updateButton *widget.
 				},
 				w,
 			)
-			confirmDialog.SetConfirmText("Perform Update")
-			confirmDialog.SetDismissText("Cancel Update")
+			confirmDialog.SetConfirmText(i18n.T("Update.Perform"))
+			confirmDialog.SetDismissText(i18n.T("Update.Cancel"))
 			confirmDialog.Show()
 		}
 		updateButton.Refresh()
@@ -563,7 +555,7 @@ func computeUpdateTargetVersion(existingVersion string, targetVersion string) st
 func updateVersion(existingVersion string, targetVersion string, w fyne.Window) {
 	actionCancel := make(chan bool)
 	actionProgressDialog, actionProgressBar := customdialog.NewDownloadDialog(
-		"Updating OWLCMS",
+		i18n.T("Install.Updating", "OWLCMS"),
 		w,
 		actionCancel)
 	actionProgressDialog.Show()
@@ -591,37 +583,37 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 				}) {
 					return
 				}
-				dialog.ShowError(actionErr, w)
+				shared.ShowError(actionErr, w)
 				return
 			}
 
-			actionSuccessMessage := fmt.Sprintf("Successfully updated to version %s\n", actionResult.Version)
+			actionSuccessMessage := i18n.T("Install.UpdateCompleteText", "OWLCMS", actionResult.Version) + "\n"
 			if actionResult.DatabaseCopied {
-				actionSuccessMessage += "\n✓ Database files have been copied"
+				actionSuccessMessage += "\n✓ " + i18n.T("Update.DatabaseCopied")
 			}
 			if actionResult.LocalFilesCopied {
-				actionSuccessMessage += "\n✓ Local configuration files have been processed"
+				actionSuccessMessage += "\n✓ " + i18n.T("Update.LocalFilesProcessed")
 			}
 			actionSuccessContent := container.NewVBox(widget.NewLabel(actionSuccessMessage))
 			if actionResult.MigrationReportPath != "" {
 				reportPath := actionResult.MigrationReportPath
-				openReportLink := widget.NewHyperlink("Open migration report", nil)
+				openReportLink := widget.NewHyperlink(i18n.T("Common.OpenReport"), nil)
 				openReportLink.OnTapped = func() {
 					if err := shared.OpenFile(reportPath); err != nil {
-						dialog.ShowError(err, w)
+						shared.ShowError(err, w)
 					}
 				}
-				openFolderLink := widget.NewHyperlink("Open folder", nil)
+				openFolderLink := widget.NewHyperlink(i18n.T("Common.OpenFolder"), nil)
 				openFolderLink.OnTapped = func() {
 					if err := shared.OpenFileExplorer(filepath.Dir(reportPath)); err != nil {
-						dialog.ShowError(err, w)
+						shared.ShowError(err, w)
 					}
 				}
 				actionSuccessContent.Add(container.NewHBox(openReportLink, openFolderLink))
 			}
 			actionSuccessDialog := dialog.NewCustom(
-				"Update Complete",
-				"OK",
+				i18n.T("Install.UpdateComplete"),
+				i18n.T("Fyne.OK"),
 				actionSuccessContent,
 				w,
 			)
@@ -646,12 +638,8 @@ func showFileInUseRecovery(err error, w fyne.Window, retry func()) bool {
 		processes = append(processes, fmt.Sprintf("%s (PID %d)", process.DisplayName(), process.PID))
 	}
 
-	message := fmt.Sprintf(
-		"%s is currently in use by:\n\n%s\n\nStopping these process(es) can discard unsaved competition changes. Stop them and retry?",
-		fileInUse.FileName(),
-		strings.Join(processes, "\n"),
-	)
-	confirmDialog := dialog.NewConfirm("Database File In Use", message, func(stop bool) {
+	message := i18n.T("FileInUse.Text", fileInUse.FileName(), strings.Join(processes, "\n"))
+	confirmDialog := dialog.NewConfirm(i18n.T("FileInUse.Title"), message, func(stop bool) {
 		if !stop {
 			return
 		}
@@ -666,15 +654,15 @@ func showFileInUseRecovery(err error, w fyne.Window, retry func()) bool {
 
 			fyne.Do(func() {
 				if len(stopErrors) > 0 {
-					dialog.ShowError(fmt.Errorf("could not stop process(es):\n%s", strings.Join(stopErrors, "\n")), w)
+					shared.ShowError(errors.New(i18n.T("FileInUse.StopFailed")+"\n"+strings.Join(stopErrors, "\n")), w)
 					return
 				}
 				retry()
 			})
 		}()
 	}, w)
-	confirmDialog.SetConfirmText("Stop Process and Retry")
-	confirmDialog.SetDismissText("Cancel")
+	confirmDialog.SetConfirmText(i18n.T("FileInUse.StopAndRetry"))
+	confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
 	confirmDialog.Show()
 	return true
 }

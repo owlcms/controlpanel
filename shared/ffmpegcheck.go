@@ -2,6 +2,7 @@ package shared
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -169,25 +170,21 @@ func FindFFmpeg() string {
 // ffmpegMissingMarkdown explains how to install FFmpeg on platforms where the
 // control panel cannot download a bundled build.
 func ffmpegMissingMarkdown() string {
-	return "### FFmpeg not found\n\n" +
-		"The video modules need FFmpeg. Install it either way:\n\n" +
-		"- Use an installer from the [FFmpeg download page](" + ffmpegDownloadPage + ")\n" +
-		"- Install the `ffmpeg` package with your package manager\n\n" +
-		"Then restart the control panel.\n"
+	return i18n.T("FFmpeg.NotFoundText", ffmpegDownloadPage)
 }
 
 // ShowFFmpegError reports err to the user, using a rich dialog with clickable
 // links when FFmpeg is simply missing.
 func ShowFFmpegError(err error, w fyne.Window) {
 	if !errors.Is(err, ErrFFmpegNotFound) {
-		dialog.ShowError(err, w)
+		ShowError(err, w)
 		return
 	}
 
 	body := widget.NewRichTextFromMarkdown(ffmpegMissingMarkdown())
 	body.Wrapping = fyne.TextWrapWord
 
-	d := dialog.NewCustom("FFmpeg Not Found", "Close", body, w)
+	d := dialog.NewCustom(i18n.T("FFmpeg.NotFoundTitle"), i18n.T("Common.Close"), body, w)
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }
@@ -462,7 +459,7 @@ func EnsureFFmpegPrerequisite(w fyne.Window) (string, error) {
 		return ffmpegPath, nil
 	}
 	if installErr != nil {
-		return "", fmt.Errorf("FFmpeg installation failed: %w", installErr)
+		return "", i18n.Error("FFmpeg.Prerequisite", installErr)
 	}
 	return "", ErrFFmpegNotFound
 }

@@ -1,6 +1,7 @@
 package firmata
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,7 +11,6 @@ import (
 	"controlpanel/shared"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -65,7 +65,7 @@ func stopProcess(curProcess *exec.Cmd, curVersion string, stopBtn *widget.Button
 		return
 	}
 	log.Printf("Stopping owlcms-firmata %s...\n", curVersion)
-	statusLbl.SetText(fmt.Sprintf("Stopping owlcms-firmata %s...", curVersion))
+	statusLbl.SetText(i18n.T("Program.Stopping", "Firmata "+curVersion))
 
 	if curProcess == nil || curProcess.Process == nil {
 		return
@@ -75,12 +75,12 @@ func stopProcess(curProcess *exec.Cmd, curVersion string, stopBtn *widget.Button
 
 	if err := shared.StopOwnedProcess(curProcess, 10*time.Second); err != nil {
 		killedByUs = false
-		dialog.ShowError(fmt.Errorf("failed to stop owlcms-firmata %s (PID: %d): %w", curVersion, pid, err), w)
+		shared.ShowError(i18n.Error("Program.StopFailed", "Firmata "+curVersion, err), w)
 		return
 	}
 
 	log.Printf("owlcms-firmata %s (PID: %d) has been stopped\n", curVersion, pid)
-	statusLbl.SetText(fmt.Sprintf("owlcms-firmata %s (PID: %d) has been stopped", curVersion, pid))
+	statusLbl.SetText(i18n.T("Program.Stopped", "Firmata "+curVersion))
 	currentProcess = nil
 	stopBtn.Hide()
 	urlLink.Hide() // Hide the URL when stopping

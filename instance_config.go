@@ -398,7 +398,10 @@ func writeControlPanelEnv(controlPanelDir, runtimeDir, instanceName string) erro
 	}
 	props.Set("RUNTIME_DIR", runtimeDir)
 	props.Set("CONTROLPANEL_INSTANCE", instanceName)
+	return saveControlPanelEnv(controlPanelDir, props)
+}
 
+func saveControlPanelEnv(controlPanelDir string, props *properties.Properties) error {
 	envPath := controlPanelEnvPath(controlPanelDir)
 	file, err := os.Create(envPath)
 	if err != nil {

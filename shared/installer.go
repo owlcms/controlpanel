@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"net/url"
 )
@@ -58,7 +59,7 @@ func ControlPanelInstallerLink(tag string, assets []ReleaseAsset, goos, goarch s
 	releasePage := fmt.Sprintf("%s/tag/%s", ControlPanelReleasesURL, url.PathEscape(tag))
 	installer, ok := ControlPanelInstallerFor(goos, goarch)
 	if !ok {
-		return "Download the Installer", releasePage, false
+		return i18n.T("Panel.DownloadInstaller"), releasePage, false
 	}
 	if goos == "linux" && goarch == "arm64" {
 		variant := raspberryPiInstallerFor(legacyDebian)

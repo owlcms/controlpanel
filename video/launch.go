@@ -1,6 +1,7 @@
 package video
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -98,18 +99,13 @@ func launchVideo(version string, _ *widget.Button, _ fyne.Window) error {
 		log.Printf("Failed to write video PID file: %v", err)
 	}
 
-	if statusLabel != nil {
-		statusLabel.SetText(fmt.Sprintf("Video %s running (PID: %d)", version, pid))
-	}
-	videoStopButton.SetText(fmt.Sprintf("Stop Video %s", version))
-	videoStopButton.Show()
+	showVideoRunning()
 	updateStopContainer()
 	setVideoTabModeRunning()
 
 	if appDirLink != nil {
 		appDirLink.Hide()
 	}
-	configureVideoRunLinks(version, versionDir)
 
 	go func() {
 		err := cmd.Wait()
@@ -142,13 +138,21 @@ func launchVideo(version string, _ *widget.Button, _ fyne.Window) error {
 	return nil
 }
 
+// showVideoRunning shows the texts and the links for the running video program.
+func showVideoRunning() {
+	statusLabel.SetText(i18n.T("Program.RunningNoPort", i18n.T("Module.Video")+" "+videoVersion, videoProcess.Process.Pid))
+	videoStopButton.SetText(i18n.T("Program.StopVersion", i18n.T("Module.Video")+" "+videoVersion))
+	videoStopButton.Show()
+	configureVideoRunLinks(videoVersion, filepath.Join(installDir, videoVersion))
+}
+
 func configureVideoRunLinks(version, versionDir string) {
 	if videoDirLink != nil {
-		videoDirLink.SetText(fmt.Sprintf("Open Video %s configuration directory", version))
+		videoDirLink.SetText(i18n.T("Program.OpenConfigDirectory", i18n.T("Module.Video")+" "+version))
 		videoDirLink.SetURL(nil)
 		videoDirLink.OnTapped = func() {
 			if err := shared.OpenFileExplorer(versionDir); err != nil && statusLabel != nil {
-				statusLabel.SetText(fmt.Sprintf("Failed to open Video directory: %v", err))
+				statusLabel.SetText(i18n.T("Error.OpenDirectory", err))
 			}
 		}
 		videoDirLink.Show()
@@ -156,11 +160,11 @@ func configureVideoRunLinks(version, versionDir string) {
 
 	if videoLogLink != nil {
 		logPath := filepath.Join(versionDir, "logs", "video.log")
-		videoLogLink.SetText(fmt.Sprintf("Tail video %s logs", version))
+		videoLogLink.SetText(i18n.T("Program.TailLogs", i18n.T("Module.Video")+" "+version))
 		videoLogLink.SetURL(nil)
 		videoLogLink.OnTapped = func() {
 			if err := shared.TailLogFile(logPath); err != nil && statusLabel != nil {
-				statusLabel.SetText(fmt.Sprintf("Failed to tail video logs: %v", err))
+				statusLabel.SetText(i18n.T("Program.TailLogsFailed", err))
 			}
 		}
 		videoLogLink.Show()

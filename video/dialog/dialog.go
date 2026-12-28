@@ -1,6 +1,7 @@
 package dialog
 
 import (
+	"controlpanel/shared/i18n"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -11,7 +12,7 @@ import (
 
 // ShowWideError displays an error dialog with proper width for long messages
 func ShowWideError(err error, w fyne.Window) {
-	dialog.ShowError(err, w)
+	dialog.ShowError(i18n.Localized(err), w)
 }
 
 // NewDownloadDialog creates a consistent download dialog with a progress bar and cancel button
@@ -19,7 +20,7 @@ func NewDownloadDialog(title string, window fyne.Window, cancel chan bool) (dial
 	progressBar := widget.NewProgressBar()
 
 	content := container.NewVBox(progressBar)
-	progressDialog := dialog.NewCustom(title, "Cancel", content, window)
+	progressDialog := dialog.NewCustom(title, i18n.T("Fyne.Cancel"), content, window)
 
 	var once sync.Once
 	progressDialog.SetOnClosed(func() {

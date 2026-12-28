@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"log"
 
 	"fyne.io/fyne/v2"
@@ -10,31 +11,26 @@ import (
 )
 
 // ShowUninstalledTabContent updates the provided `versionContainer` to show an
-// explanation (loaded from embedded assets if present), an optional
-// "Use latest pre-release" checkbox, and an Install button.
+// markdown explanation, an optional "Use latest pre-release" checkbox, and an
+// Install button.
 // `installAction` receives the checkbox state (true = pre-release requested).
 // `backgroundInit` is executed in a new goroutine so the caller can prepare
 // downloads or other async initialization while the UI stays responsive.
-func ShowUninstalledTabContent(versionContainer *fyne.Container, assetPath string, installAction func(usePrerelease bool), backgroundInit func()) {
-	expl := GetAssetContent(assetPath)
-	if expl == "" {
-		expl = assetPath
-	}
-
-	explLabel := widget.NewRichTextFromMarkdown(expl)
+func ShowUninstalledTabContent(versionContainer *fyne.Container, explanation string, installAction func(usePrerelease bool), backgroundInit func()) {
+	explLabel := widget.NewRichTextFromMarkdown(explanation)
 
 	usePrerelease := false
-	prereleaseCheck := widget.NewCheck("Use latest pre-release", func(checked bool) {
+	prereleaseCheck := widget.NewCheck(i18n.T("Install.UsePrerelease"), func(checked bool) {
 		usePrerelease = checked
 	})
 
-	installBtn := widget.NewButton("Install", func() {
-		log.Printf("Install button pressed for asset %s (prerelease=%v)", assetPath, usePrerelease)
+	installBtn := widget.NewButton(i18n.T("Common.Install"), func() {
+		log.Printf("Install button pressed (prerelease=%v)", usePrerelease)
 		if installAction == nil {
-			log.Printf("Install action is nil for asset %s", assetPath)
+			log.Printf("Install action is nil")
 			// Provide user feedback instead of doing nothing
 			if w := fyne.CurrentApp().Driver().AllWindows(); len(w) > 0 {
-				dialog.ShowInformation("Install Unavailable", "This tab cannot install automatically. Use the Downloads area or the Files menu to install a version.", w[0])
+				dialog.ShowInformation(i18n.T("Install.Unavailable"), i18n.T("Install.UnavailableText", i18n.T("Common.Files")), w[0])
 			}
 			return
 		}

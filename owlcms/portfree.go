@@ -1,6 +1,7 @@
 package owlcms
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"log"
@@ -36,7 +37,7 @@ func (t owlcmsPortTarget) validate() error {
 }
 
 // errOwlcmsPortOwnerUnknown means the port is occupied but no inspectable owner was found.
-var errOwlcmsPortOwnerUnknown = errors.New("the process using the port cannot be identified without administrator rights")
+var errOwlcmsPortOwnerUnknown = i18n.Error("Port.OwnerUnknown")
 
 // findOwlcmsPortTarget returns the first inspectable listener on port, or nil
 // when nothing listens.
@@ -68,16 +69,16 @@ func describeProcess(id portowner.Identity) string {
 func describeOwlcmsPortTarget(t *owlcmsPortTarget) string {
 	a := t.assessment
 	var b strings.Builder
-	fmt.Fprintf(&b, "Port %d is used by:\n%s\n\n", t.port, describeProcess(a.Listener))
+	fmt.Fprintf(&b, "%s\n%s\n\n", i18n.T("Port.UsedBy", t.port), describeProcess(a.Listener))
 	switch a.ParentKind {
 	case portowner.ParentOrphan:
-		b.WriteString("Its parent has exited; nothing will restart it.")
+		b.WriteString(i18n.T("Port.ParentExited"))
 	case portowner.ParentUnavailable:
-		b.WriteString("Its parent cannot be inspected; it may be restarted after it is stopped.")
+		b.WriteString(i18n.T("Port.ParentUnknown"))
 	case portowner.ParentProtected, portowner.ParentOther:
-		fmt.Fprintf(&b, "Its parent is:\n%s", describeProcess(*a.Parent))
+		fmt.Fprintf(&b, "%s\n%s", i18n.T("Port.Parent"), describeProcess(*a.Parent))
 	case portowner.ParentSupervisor:
-		fmt.Fprintf(&b, "It is supervised by:\n%s", describeProcess(*a.Parent))
+		fmt.Fprintf(&b, "%s\n%s", i18n.T("Port.Supervised"), describeProcess(*a.Parent))
 	}
 	return b.String()
 }
@@ -91,11 +92,11 @@ func describeOwlcmsPortTarget(t *owlcmsPortTarget) string {
 func freeOwlcmsPort(port string, w fyne.Window, onDone func(freed bool)) {
 	portNum, err := strconv.Atoi(strings.TrimSpace(port))
 	if err != nil || portNum < 1 || portNum > 65535 {
-		dialog.ShowError(fmt.Errorf("invalid port %q", port), w)
+		shared.ShowError(i18n.Error("Port.Invalid"), w)
 		onDone(false)
 		return
 	}
-	progress := showFreePortProgress(w, fmt.Sprintf("Inspecting port %d...", portNum))
+	progress := showFreePortProgress(w, i18n.T("Port.Checking", portNum))
 	go func() {
 		target, err := findOwlcmsPortTarget(portNum)
 		fyne.Do(func() {
@@ -103,12 +104,12 @@ func freeOwlcmsPort(port string, w fyne.Window, onDone func(freed bool)) {
 			switch {
 			case err != nil:
 				log.Printf("Cannot inspect port %d: %v", portNum, err)
-				dialog.ShowError(fmt.Errorf("port %d is in use: %w", portNum, err), w)
+				shared.ShowError(i18n.Error("Port.CannotFree", portNum, err), w)
 				onDone(false)
 			case target == nil:
 				onDone(true)
 			case target.assessment.Parent != nil && target.assessment.Parent.PID == int32(os.Getpid()):
-				dialog.ShowInformation("OWLCMS Running", "This OWLCMS was started by this Control Panel. Use the Stop button.", w)
+				dialog.ShowInformation(i18n.T("Program.AlreadyRunning", "OWLCMS"), i18n.T("Port.StartedHere", i18n.T("Common.Stop")), w)
 				onDone(false)
 			default:
 				confirmStopOwlcmsPortTarget(target, w, onDone)
@@ -121,14 +122,14 @@ func confirmStopOwlcmsPortTarget(target *owlcmsPortTarget, w fyne.Window, onDone
 	a := target.assessment
 	log.Printf("Port %d target: PID %d (%s, %s), parent PID %d kind %d",
 		target.port, a.Listener.PID, portowner.Classify(a.Listener), a.Listener.Executable, a.Listener.Parent, a.ParentKind)
-	message := widget.NewLabel(describeOwlcmsPortTarget(target) + "\n\nStop it?")
-	dialog.ShowCustomConfirm("Port In Use", "Stop", "Cancel", message, func(confirmed bool) {
+	message := widget.NewLabel(describeOwlcmsPortTarget(target) + "\n\n" + i18n.T("Port.StopIt"))
+	dialog.ShowCustomConfirm(i18n.T("Port.InUseTitle"), i18n.T("Common.Stop"), i18n.T("Fyne.Cancel"), message, func(confirmed bool) {
 		if !confirmed {
 			log.Printf("User declined stopping PID %d", a.Listener.PID)
 			onDone(false)
 			return
 		}
-		progress := showFreePortProgress(w, fmt.Sprintf("Stopping PID %d...", a.Listener.PID))
+		progress := showFreePortProgress(w, i18n.T("Port.StoppingProcess", a.Listener.PID))
 		go func() {
 			stopped := portowner.IsOwlcms(a.Listener) && requestOwlcmsStopTarget(target)
 			fyne.Do(func() {
@@ -182,17 +183,15 @@ func requestOwlcmsStopTarget(target *owlcmsPortTarget) bool {
 
 func confirmStopSupervisor(target *owlcmsPortTarget, w fyne.Window, onDone func(bool)) {
 	parent := *target.assessment.Parent
-	message := widget.NewLabel(fmt.Sprintf(
-		"OWLCMS did not stop on request. On Windows, forcing it to stop makes its supervisor start it again:\n%s\n\nStop the supervisor first (recommended)?",
-		describeProcess(parent)))
-	dialog.ShowCustomConfirm("Stop Supervisor", "Stop Supervisor", "Only OWLCMS", message, func(stopParent bool) {
+	message := widget.NewLabel(i18n.T("Port.SupervisorText", describeProcess(parent)))
+	dialog.ShowCustomConfirm(i18n.T("Port.StopSupervisor"), i18n.T("Port.StopSupervisor"), i18n.T("Port.OnlyOwlcms"), message, func(stopParent bool) {
 		forceStopOwlcmsPortTarget(target, stopParent, w, onDone)
 	}, w)
 }
 
 func forceStopOwlcmsPortTarget(target *owlcmsPortTarget, stopParent bool, w fyne.Window, onDone func(bool)) {
 	a := target.assessment
-	progress := showFreePortProgress(w, fmt.Sprintf("Stopping PID %d...", a.Listener.PID))
+	progress := showFreePortProgress(w, i18n.T("Port.StoppingProcess", a.Listener.PID))
 	report := func(line string) { log.Printf("Freeing port %d: %s", target.port, line) }
 	go func() {
 		err := func() error {
@@ -219,8 +218,7 @@ func forceStopOwlcmsPortTarget(target *owlcmsPortTarget, stopParent bool, w fyne
 			progress.Hide()
 			if err != nil {
 				log.Printf("Could not free port %d: %v", target.port, err)
-				dialog.ShowError(fmt.Errorf("could not stop %s on port %d: %w",
-					portowner.Classify(a.Listener), target.port, err), w)
+				shared.ShowError(i18n.Error("Port.CannotFree", target.port, err), w)
 				onDone(false)
 				return
 			}
@@ -232,7 +230,7 @@ func forceStopOwlcmsPortTarget(target *owlcmsPortTarget, stopParent bool, w fyne
 // verifyOwlcmsPortFreed checks the port again. A new occupant, for example a
 // replacement started by a supervisor, needs a new confirmation.
 func verifyOwlcmsPortFreed(port int, w fyne.Window, onDone func(bool)) {
-	progress := showFreePortProgress(w, fmt.Sprintf("Checking port %d...", port))
+	progress := showFreePortProgress(w, i18n.T("Port.Checking", port))
 	go func() {
 		// a supervisor restarts OWLCMS after a short delay
 		time.Sleep(2 * time.Second)
@@ -242,7 +240,7 @@ func verifyOwlcmsPortFreed(port int, w fyne.Window, onDone func(bool)) {
 			switch {
 			case err != nil:
 				log.Printf("Port %d is still in use: %v", port, err)
-				dialog.ShowError(fmt.Errorf("port %d is still in use: %w", port, err), w)
+				shared.ShowError(i18n.Error("Port.CannotFree", port, err), w)
 				onDone(false)
 			case target == nil:
 				log.Printf("Port %d is free", port)
@@ -256,7 +254,7 @@ func verifyOwlcmsPortFreed(port int, w fyne.Window, onDone func(bool)) {
 }
 
 func showFreePortProgress(w fyne.Window, text string) dialog.Dialog {
-	d := dialog.NewCustomWithoutButtons("Freeing Port", widget.NewLabel(text), w)
+	d := dialog.NewCustomWithoutButtons(i18n.T("Port.FreeingTitle"), widget.NewLabel(text), w)
 	d.Show()
 	return d
 }

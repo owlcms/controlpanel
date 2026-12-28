@@ -2,8 +2,10 @@ package owlcms
 
 import (
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 	"controlpanel/tracker"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -327,7 +329,7 @@ func GetDefaultTrackerConnectionKey() (string, error) {
 // validateTrackerConnectionKey requires a shared key for wss://; ws:// accepts an empty key.
 func validateTrackerConnectionKey(baseURL, key string) error {
 	if isSecureTrackerURL(baseURL) && strings.TrimSpace(key) == "" {
-		return fmt.Errorf("a shared key is required for wss:// connections")
+		return errors.New(i18n.T("Key.Label") + ": " + i18n.T("Key.Required"))
 	}
 	return nil
 }
@@ -1006,17 +1008,17 @@ func GetTrackerConnectionEnabledForRelease(releaseVersion string) bool {
 
 // allReleasesLink opens the list of all the control panel releases, including those that are not proposed as updates.
 func allReleasesLink() *widget.Hyperlink {
-	return shared.NewAllReleasesLink("Show all available releases", shared.ControlPanelReleasesURL)
+	return shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), shared.ControlPanelReleasesURL)
 }
 
 // showUpdateCheckFailed tells a user who asked for updates that the releases could not be read.
 func showUpdateCheckFailed(win fyne.Window) {
 	fyne.Do(func() {
 		content := container.NewVBox(
-			widget.NewLabel(fmt.Sprintf("Could not check for updates. You are currently using version %s.\nCheck the Internet connection, or look at the releases on GitHub.", shared.GetLauncherVersion())),
+			widget.NewLabel(i18n.T("Panel.CheckFailed", shared.GetLauncherVersion())),
 			allReleasesLink(),
 		)
-		dialog.ShowCustom("Check for Updates", "Close", content, win)
+		dialog.ShowCustom(i18n.T("Panel.CheckTitle"), i18n.T("Common.Close"), content, win)
 	})
 }
 
@@ -1069,9 +1071,9 @@ func selectPanelUpdates(currentVersion string, releases []panelRelease) (updates
 // panelUpdateContent builds the body of the dialog that proposes one or two new versions.
 func panelUpdateContent(updates []panelRelease) (*fyne.Container, error) {
 	current := shared.GetLauncherVersion()
-	heading := fmt.Sprintf("New versions are available. You are currently using version %s.", current)
+	heading := i18n.T("Panel.NewVersions", current)
 	if len(updates) == 1 {
-		heading = fmt.Sprintf("A new version (%s) is available. You are currently using version %s.", updates[0].TagName, current)
+		heading = i18n.T("Panel.NewVersion", updates[0].TagName, current)
 	}
 	content := container.NewVBox(widget.NewLabel(heading))
 
@@ -1082,24 +1084,24 @@ func panelUpdateContent(updates []panelRelease) (*fyne.Container, error) {
 		}
 		installerLabel, installerURL, found := shared.ControlPanelInstallerLink(release.TagName, release.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
 		if found {
-			installerLabel = "Download the " + installerLabel
+			installerLabel = i18n.T("Panel.Download", installerLabel)
 		}
 		parsedInstallerURL, err := url.Parse(installerURL)
 		if err != nil {
 			parsedInstallerURL = releaseURL
 		}
 		if len(updates) > 1 {
-			kind := "Release"
+			title := i18n.T("Panel.Release", release.TagName)
 			if shared.IsPrerelease(normalizePanelVersion(release.TagName)) {
-				kind = "Prerelease"
+				title = i18n.T("Panel.Prerelease", release.TagName)
 			}
-			content.Add(widget.NewLabelWithStyle(fmt.Sprintf("%s %s", kind, release.TagName), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+			content.Add(widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 		}
-		content.Add(widget.NewHyperlink("Release Notes", releaseURL))
+		content.Add(widget.NewHyperlink(i18n.T("Common.ReleaseNotes"), releaseURL))
 		content.Add(widget.NewHyperlink(installerLabel, parsedInstallerURL))
 	}
 
-	content.Add(widget.NewLabel("You can download the new installer by clicking on the link.\nThen exit this program and install over the current version."))
+	content.Add(widget.NewLabel(i18n.T("Panel.Instructions")))
 	content.Add(allReleasesLink())
 	return content, nil
 }
@@ -1192,23 +1194,23 @@ func checkForUpdates(win fyne.Window, showConfirmation bool) bool {
 			return false
 		}
 		fyne.Do(func() {
-			dialog.ShowCustom("Update Available", "Close", content, win)
+			dialog.ShowCustom(i18n.T("Panel.UpdateAvailable"), i18n.T("Common.Close"), content, win)
 		})
 	} else {
 		log.Println("No updates available - the latest version is installed.")
 		if showConfirmation {
 			content := container.NewVBox(
-				widget.NewLabel(fmt.Sprintf("The latest version is installed (%s)", shared.GetLauncherVersion())),
+				widget.NewLabel(i18n.T("Panel.Latest", shared.GetLauncherVersion())),
 			)
 			if latestRelease != nil {
 				installerLabel, installerURL, _ := shared.ControlPanelInstallerLink(latestRelease.TagName, latestRelease.Assets, shared.GetGoos(), shared.GetGoarch(), shared.IsLegacyDebian())
 				if parsedInstallerURL, err := url.Parse(installerURL); err == nil {
-					content.Add(widget.NewHyperlink(fmt.Sprintf("Latest %s - %s", installerLabel, latestRelease.TagName), parsedInstallerURL))
+					content.Add(widget.NewHyperlink(i18n.T("Panel.LatestInstaller", installerLabel, latestRelease.TagName), parsedInstallerURL))
 				}
 			}
 			content.Add(allReleasesLink())
 			fyne.Do(func() {
-				dialog.ShowCustom("No Updates", "Close", content, win)
+				dialog.ShowCustom(i18n.T("Panel.NoUpdates"), i18n.T("Common.Close"), content, win)
 			})
 		}
 	}

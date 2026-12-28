@@ -2,6 +2,7 @@ package owlcms
 
 import (
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 
 	"fyne.io/fyne/v2"
 )
@@ -40,7 +41,7 @@ func resetToExplainMode(w fyne.Window) {
 		tailLogLink.Hide()
 	}
 
-	shared.ShowUninstalledTabContent(versionContainer, "asset/owlcms.md", func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
+	shared.ShowUninstalledTabContent(versionContainer, i18n.T("Assets.Owlcms"), func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
 	versionContainer.Show()
 	versionContainer.Refresh()
 }

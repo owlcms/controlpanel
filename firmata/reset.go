@@ -2,6 +2,7 @@ package firmata
 
 import (
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 
 	"fyne.io/fyne/v2"
 )
@@ -37,7 +38,7 @@ func resetToExplainMode(w fyne.Window) {
 		stopContainer.Hide()
 	}
 
-	shared.ShowUninstalledTabContent(versionContainer, "asset/firmata.md", func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
+	shared.ShowUninstalledTabContent(versionContainer, i18n.T("Assets.Firmata"), func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
 	versionContainer.Show()
 	versionContainer.Refresh()
 }

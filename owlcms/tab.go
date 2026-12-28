@@ -1,6 +1,7 @@
 package owlcms
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"image/color"
 	"log"
@@ -60,24 +61,16 @@ var (
 	mainWindow                fyne.Window
 )
 
-// CreateTab creates and returns the OWLCMS tab content
-// This should be called from the main application after the window is created
-func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
-	// Store main window reference
-	mainWindow = w
+// shownLaunchParams is what configureTrackerConnectionUI last showed.
+var shownLaunchParams *owlcmsLaunchParams
 
-	log.Println("Creating OWLCMS tab content")
-
-	// Initialize environment early
-	if err := InitEnv(); err != nil {
-		log.Printf("Failed to initialize environment: %v", err)
-		dialog.ShowError(fmt.Errorf("failed to initialize environment: %w", err), w)
-	}
-
+// createRunningDisplay creates what the tab shows about a started OWLCMS. It is created once: when the tab is created
+// again in another language, the launch or the stop that is under way still uses it.
+func createRunningDisplay(w fyne.Window) {
 	// Create stop button and status label
-	stopButton = widget.NewButton("Stop", nil)
+	stopButton = widget.NewButton(i18n.T("Common.Stop"), nil)
 	stopButton.Importance = widget.HighImportance
-	statusLabel = widget.NewLabel("Initializing OWLCMS Control Panel...")
+	statusLabel = widget.NewLabel(i18n.T("Tab.CheckingInstallation"))
 	statusLabel.Wrapping = fyne.TextWrapOff
 
 	// Create URL hyperlink
@@ -88,7 +81,7 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 	trackerURLLink = widget.NewHyperlink("", nil)
 	separateTrackerRow = container.NewHBox(trackerConnectionLabel, trackerURLLink)
 	separateTrackerRow.Hide()
-	builtinTrackerLink = widget.NewHyperlink("Open the built-in tracker in a browser", nil)
+	builtinTrackerLink = widget.NewHyperlink("", nil)
 	builtinTrackerLink.Hide()
 	trackerConnectionRow = container.NewVBox(container.NewHBox(builtinTrackerLink), separateTrackerRow)
 	trackerConnectionRow.Hide()
@@ -111,32 +104,10 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 	tailLogLink = widget.NewHyperlink("", nil)
 	tailLogLink.Hide()
 
-	// Initialize containers
-	downloadContainer = container.NewVBox()
-	versionContainer = container.NewStack()
 	stopContainer = container.NewVBox(widget.NewSeparator(), stopButton, statusRow, tokenRow, trackerConnectionRow, appDirLink, tailLogLink)
 
-	// Initialize download titles
-	updateTitle = widget.NewRichTextFromMarkdown("")
-
-	// Initialize release notes hyperlink
-	releaseNotesLink = widget.NewHyperlink("Release Notes", nil)
-	releaseNotesLink.Hide()
-
-	// Initialize install hyperlink for available version
-
-	// Create container to hold update title and hyperlinks
-	updateTitleContainer = container.NewHBox(updateTitle, releaseNotesLink)
-
-	downloadButtonTitle = widget.NewHyperlink("Click here to install additional versions.", nil)
-	downloadButtonTitle.OnTapped = func() {
-		if !downloadsShown {
-			ShowDownloadables()
-		} else {
-			HideDownloadables()
-		}
-	}
-	singleOrMultiVersionLabel = widget.NewLabel("")
+	startupLogHost = container.NewStack()
+	startupLogHost.Hide()
 
 	// Configure stop button behavior (confirm before stopping)
 	stopButton.OnTapped = func() {
@@ -147,8 +118,8 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 		log.Println("Stop button tapped")
 		stopButton.Disable()
 		confirmDialog := dialog.NewConfirm(
-			"Confirm Stop",
-			"Stopping OWLCMS will stop the current competition on all platforms. Make sure this is a correct time to stop.",
+			i18n.T("Program.ConfirmStop"),
+			i18n.T("Owlcms.ConfirmStopText"),
 			func(confirm bool) {
 				if confirm {
 					stopProcess(currentVersion, stopButton, downloadContainer, versionContainer, statusLabel, w)
@@ -158,12 +129,62 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 			},
 			w,
 		)
-		confirmDialog.SetConfirmText("Stop")
-		confirmDialog.SetDismissText("Cancel")
+		confirmDialog.SetConfirmText(i18n.T("Common.Stop"))
+		confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
 		confirmDialog.Show()
 	}
 	stopButton.Hide()
 	stopContainer.Hide()
+}
+
+// CreateTab creates and returns the OWLCMS tab content. It is called again to show the tab in another language.
+// This should be called from the main application after the window is created
+func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
+	// Store main window reference
+	mainWindow = w
+
+	log.Println("Creating OWLCMS tab content")
+
+	// Initialize environment early
+	if err := InitEnv(); err != nil {
+		log.Printf("Failed to initialize environment: %v", err)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
+	}
+
+	if stopContainer == nil {
+		createRunningDisplay(w)
+	}
+	if !startupLogHost.Visible() {
+		// created again, with its texts, at the next launch
+		startupLogContainer, startupLogText = nil, nil
+	}
+	builtinTrackerLink.SetText(i18n.T("Program.OpenInBrowser", i18n.T("Builtin.Title")))
+
+	// Initialize containers
+	downloadContainer = container.NewVBox()
+	versionContainer = container.NewStack()
+
+	// Initialize download titles
+	updateTitle = widget.NewRichTextFromMarkdown("")
+
+	// Initialize release notes hyperlink
+	releaseNotesLink = widget.NewHyperlink(i18n.T("Common.ReleaseNotes"), nil)
+	releaseNotesLink.Hide()
+
+	// Initialize install hyperlink for available version
+
+	// Create container to hold update title and hyperlinks
+	updateTitleContainer = container.NewHBox(updateTitle, releaseNotesLink)
+
+	downloadButtonTitle = widget.NewHyperlink(i18n.T("Tab.InstallAdditional"), nil)
+	downloadButtonTitle.OnTapped = func() {
+		if !downloadsShown {
+			ShowDownloadables()
+		} else {
+			HideDownloadables()
+		}
+	}
+	singleOrMultiVersionLabel = widget.NewLabel("")
 
 	// Create menu bar
 	menuBar := createMenuBar(w)
@@ -177,8 +198,6 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 	// Two different layouts:
 	// - Selection mode: version list (center) + download section (bottom)
 	// - Running mode: startup log host (center), no bottom section
-	startupLogHost = container.NewStack()
-	startupLogHost.Hide()
 
 	selectionContent = container.NewBorder(
 		nil,
@@ -205,6 +224,11 @@ func CreateTab(w fyne.Window, _ fyne.App) *fyne.Container {
 		nil,       // Right
 		modeStack, // Center switches between selection/running layouts
 	)
+
+	if IsRunning() {
+		redrawRunningDisplay()
+		return mainContent
+	}
 
 	// If OWLCMS install directory does not exist, reset tab to explanation mode
 	if forceUninstalledOwlcms || func() bool { _, err := os.Stat(installDir); return os.IsNotExist(err) }() {
@@ -312,45 +336,44 @@ func setOwlcmsTabModeRunning() {
 }
 
 func createOptionsMenu(w fyne.Window) *widget.Button {
-	trackerToggleItem := fyne.NewMenuItem("Local Tracker Connection", func() {
+	trackerToggleItem := fyne.NewMenuItem(i18n.T("Connection.DefaultTitle"), func() {
 		showTrackerConnectionDialog(w)
 	})
 
-	setPortItem := fyne.NewMenuItem("Default Host Name and Port Number", func() {
+	setPortItem := fyne.NewMenuItem(i18n.T("Port.HostTitle"), func() {
 		showPortNumberDialog(w)
 	})
-	trackerToggleItem.Label = "Default Tracker Connection"
 
-	checkpointFolderItem := fyne.NewMenuItem("Select Checkpoints Folder…", func() {
+	checkpointFolderItem := fyne.NewMenuItem(i18n.T("Checkpoint.SelectFolder"), func() {
 		selectCheckpointFolder(w)
 	})
 
-	return shared.CreateMenuButton("Options", []*fyne.MenuItem{setPortItem, trackerToggleItem, checkpointFolderItem})
+	return shared.CreateMenuButton(i18n.T("Common.Options"), []*fyne.MenuItem{setPortItem, trackerToggleItem, checkpointFolderItem})
 }
 
 // selectCheckpointFolder saves the folder filled by the tracker's Checkpoints plugin in the OWLCMS settings. When it
 // holds an export, each installed version's Options menu offers Launch from Checkpoint.
 func selectCheckpointFolder(w fyne.Window) {
-	selectFolder(w, "Select Checkpoints Folder", GetCheckpointFolder(), func(path string, err error) {
+	selectFolder(w, i18n.T("Checkpoint.SelectFolder"), GetCheckpointFolder(), func(path string, err error) {
 		fyne.Do(func() {
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("folder selection failed: %w", err), w)
+				shared.ShowError(i18n.Error("Common.SelectionFailed", err), w)
 				return
 			}
 			if path == "" {
 				return
 			}
 			if err := SetCheckpointFolder(path); err != nil {
-				dialog.ShowError(err, w)
+				shared.ShowError(err, w)
 				return
 			}
-			message := fmt.Sprintf("Checkpoints folder: %s\n\n", path)
+			message := i18n.T("Checkpoint.Folder", path) + "\n\n"
 			if export, err := checkpointExport(path); err != nil {
-				message += fmt.Sprintf("%v.\nLaunch from Checkpoint will be offered once a checkpoint is stored there.", err)
+				message += i18n.Message(err) + ".\n" + i18n.T("Checkpoint.NotYet", i18n.T("Checkpoint.Launch"))
 			} else {
-				message += fmt.Sprintf("Launch from Checkpoint (in each version's Options menu) will load %s.", export)
+				message += i18n.T("Checkpoint.WillLoad", i18n.T("Checkpoint.Launch"), i18n.T("Common.Options"), export)
 			}
-			dialog.ShowInformation("Checkpoints Folder", message, w)
+			dialog.ShowInformation(i18n.T("Checkpoint.Title"), message, w)
 			recomputeVersionList(w)
 		})
 	})
@@ -359,7 +382,7 @@ func selectCheckpointFolder(w fyne.Window) {
 func installVersionFromZip(w fyne.Window) {
 	selectLocalZip(w, func(path string, err error) {
 		if err != nil {
-			dialog.ShowError(fmt.Errorf("file selection failed: %w", err), w)
+			shared.ShowError(i18n.Error("Common.SelectionFailed", err), w)
 			return
 		}
 		if path == "" {
@@ -370,8 +393,8 @@ func installVersionFromZip(w fyne.Window) {
 }
 
 func createInstallMenuBar(w fyne.Window) *fyne.Container {
-	fileMenu := shared.CreateMenuButton("Files", []*fyne.MenuItem{
-		fyne.NewMenuItem("Install OWLCMS version from ZIP", func() {
+	fileMenu := shared.CreateMenuButton(i18n.T("Common.Files"), []*fyne.MenuItem{
+		fyne.NewMenuItem(i18n.T("Tab.InstallFromZip", "OWLCMS"), func() {
 			installVersionFromZip(w)
 		}),
 	})
@@ -383,18 +406,18 @@ func createInstallMenuBar(w fyne.Window) *fyne.Container {
 func createMenuBar(w fyne.Window) *fyne.Container {
 	// Create the File menu button with popup
 	fileMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Open OWLCMS Installation Directory", func() {
+		fyne.NewMenuItem(i18n.T("Tab.OpenInstallDirectory", "OWLCMS"), func() {
 			if err := shared.OpenFileExplorer(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open installation directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Refresh Available Versions", func() {
+		fyne.NewMenuItem(i18n.T("Tab.RefreshVersions"), func() {
 			refreshAvailableVersions(w)
 		}),
-		fyne.NewMenuItem("Install OWLCMS version from ZIP", func() {
+		fyne.NewMenuItem(i18n.T("Tab.InstallFromZip", "OWLCMS"), func() {
 			installVersionFromZip(w)
 		}),
-		fyne.NewMenuItem("Save installed OWLCMS version as ZIP", func() {
+		fyne.NewMenuItem(i18n.T("Tab.SaveAsZip", "OWLCMS"), func() {
 			installutils.ZipCurrentSetup(w, installDir, getAllInstalledVersions, selectSaveZip)
 		}),
 		fyne.NewMenuItemSeparator(),
@@ -406,23 +429,23 @@ func createMenuBar(w fyne.Window) *fyne.Container {
 		// fyne.NewMenuItem("Remove OWLCMS Java", func() {
 		// 	removeJava()
 		// }),
-		fyne.NewMenuItem("Uninstall OWLCMS", func() {
+		fyne.NewMenuItem(i18n.T("Tab.Uninstall", "OWLCMS"), func() {
 			uninstallAll()
 		}),
 	}
-	fileMenu := shared.CreateMenuButton("Files", fileMenuItems)
+	fileMenu := shared.CreateMenuButton(i18n.T("Common.Files"), fileMenuItems)
 
 	// Create the Processes menu button with popup
 	processMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Kill Already Running Process", func() {
+		fyne.NewMenuItem(i18n.T("Tab.KillProcess"), func() {
 			killLockingProcess(w, func(freed bool) {
 				if freed {
-					dialog.ShowInformation("Success", "No OWLCMS process is running and the port is free", w)
+					dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Port.NoProcess"), w)
 				}
 			})
 		}),
 	}
-	processMenu := shared.CreateMenuButton("Processes", processMenuItems)
+	processMenu := shared.CreateMenuButton(i18n.T("Common.Processes"), processMenuItems)
 
 	optionsMenu := createOptionsMenu(w)
 
@@ -455,12 +478,12 @@ func syncTrackerPortWithScheme(urlText string, portEntry *widget.Entry) {
 	portEntry.Disable()
 }
 
-// trackerPortSuffix returns " on port N", or nothing for wss:// where the port is implied.
-func trackerPortSuffix(urlText, port string) string {
+// trackerAddress is the URL and the port of a tracker; wss:// implies the port.
+func trackerAddress(urlText, port string) string {
 	if isSecureTrackerURL(urlText) {
-		return ""
+		return urlText
 	}
-	return " on port " + port
+	return i18n.T("Connection.Address", urlText, port)
 }
 
 func syncTrackerKeyPlaceholder(urlText string, keyEntry *widget.Entry) {
@@ -468,9 +491,9 @@ func syncTrackerKeyPlaceholder(urlText string, keyEntry *widget.Entry) {
 		return
 	}
 	if isSecureTrackerURL(urlText) {
-		keyEntry.SetPlaceHolder("required for wss://")
+		keyEntry.SetPlaceHolder(i18n.T("Key.Required"))
 	} else {
-		keyEntry.SetPlaceHolder("optional")
+		keyEntry.SetPlaceHolder(i18n.T("Key.Optional"))
 	}
 }
 
@@ -528,31 +551,31 @@ func showTrackerConnectionDialog(w fyne.Window) {
 	savedKey, keyErr := GetDefaultTrackerConnectionKey()
 	keyEntry, keyRow, keyNotice := shared.NewClearableSharedKeyField(savedKey, keyErr, "default Tracker connection")
 	syncTrackerKeyPlaceholder(trackerURL, keyEntry)
-	enabledCheck := widget.NewCheck("Use the following connection parameters on new OWLCMS versions", nil)
+	enabledCheck := widget.NewCheck(i18n.T("Connection.UseOnNew"), nil)
 	enabledCheck.SetChecked(enabled)
-	autoCheck := widget.NewCheck("Launch the latest locally installed tracker and connect when starting OWLCMS", nil)
+	autoCheck := widget.NewCheck(i18n.T("Connection.AutoLaunch"), nil)
 	autoCheck.SetChecked(defaultTrackerAutoLaunch())
 	builtinInitial := builtinTrackerCheckedByDefault()
-	builtinCheck := widget.NewCheck("Run the built-in tracker if present", nil)
+	builtinCheck := widget.NewCheck(i18n.T("Connection.RunBuiltinIfPresent"), nil)
 	builtinCheck.SetChecked(builtinInitial)
 	statusLabel := widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord
 
 	updateStatusText := func() {
 		if autoCheck.Checked {
-			statusLabel.SetText("Graphical launches use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops. It is not launched when the built-in tracker uses the same port.")
+			statusLabel.SetText(i18n.T("Connection.AutoText") + " " + i18n.T("Connection.AutoBuiltinNote"))
 			return
 		}
 		trackerURL := effectiveTrackerURL(urlEntry.Text)
-		suffix := trackerPortSuffix(trackerURL, effectiveTrackerPort(urlEntry.Text, portEntry.Text))
-		keyText := "without a key"
-		if shared.IsSecretSet(keyEntry.Text) {
-			keyText = "using this shared key"
-		}
+		address := trackerAddress(trackerURL, effectiveTrackerPort(urlEntry.Text, portEntry.Text))
 		if !enabledCheck.Checked {
-			statusLabel.SetText(fmt.Sprintf("New OWLCMS versions will not connect to a separate tracker by default. Versions can use %s%s individually.", trackerURL, suffix))
+			statusLabel.SetText(i18n.T("Connection.NewNone", address))
 		} else {
-			statusLabel.SetText(fmt.Sprintf("New OWLCMS versions will connect to Tracker at %s%s, %s.", trackerURL, suffix, keyText))
+			if shared.IsSecretSet(keyEntry.Text) {
+				statusLabel.SetText(i18n.T("Connection.NewWithKey", address))
+			} else {
+				statusLabel.SetText(i18n.T("Connection.NewWithoutKey", address))
+			}
 		}
 	}
 	keyEntry.OnChanged = func(_ string) {
@@ -585,17 +608,17 @@ func showTrackerConnectionDialog(w fyne.Window) {
 		enabledCheck,
 		widget.NewForm(
 			widget.NewFormItem("URL", container.NewGridWrap(fyne.NewSize(300, urlEntry.MinSize().Height), urlEntry)),
-			widget.NewFormItem("Port Number", portEntry),
-			widget.NewFormItem("Shared Key", keyRow),
+			widget.NewFormItem(i18n.T("Port.Number"), portEntry),
+			widget.NewFormItem(i18n.T("Key.Label"), keyRow),
 		),
 		keyNotice,
 		statusLabel,
 	)
 
 	d := dialog.NewCustomConfirm(
-		"Default Tracker Connection",
-		"Save",
-		"Cancel",
+		i18n.T("Connection.DefaultTitle"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -607,7 +630,7 @@ func showTrackerConnectionDialog(w fyne.Window) {
 					return true
 				}
 				if err := SaveProperty(builtinTrackerSetting, strconv.FormatBool(builtinCheck.Checked)); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save the built-in tracker setting: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return false
 				}
 				return true
@@ -617,10 +640,10 @@ func showTrackerConnectionDialog(w fyne.Window) {
 					return
 				}
 				if err := SaveProperty(trackerAutoLaunchSetting, "true"); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
-				dialog.ShowInformation("Default Tracker Connection", "Automatic Tracker launch enabled for graphical OWLCMS launches.", w)
+				dialog.ShowInformation(i18n.T("Connection.DefaultTitle"), i18n.T("Connection.AutoEnabled"), w)
 				return
 			}
 			baseURL := effectiveTrackerURL(urlEntry.Text)
@@ -628,17 +651,17 @@ func showTrackerConnectionDialog(w fyne.Window) {
 			if port != "" {
 				portNumber, err := strconv.Atoi(port)
 				if err != nil || portNumber < 1 || portNumber > 65535 {
-					dialog.ShowError(fmt.Errorf("tracker connection port must be an integer between 1 and 65535"), w)
+					shared.ShowError(i18n.Error("Port.Invalid"), w)
 					return
 				}
 			}
 			if _, err := url.Parse(baseURL); err != nil {
-				dialog.ShowError(fmt.Errorf("tracker connection URL is invalid"), w)
+				shared.ShowError(i18n.Error("Connection.InvalidURL"), w)
 				return
 			}
 			if enabledCheck.Checked {
 				if err := validateTrackerConnectionKey(baseURL, keyEntry.Text); err != nil {
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 					return
 				}
 			}
@@ -646,20 +669,20 @@ func showTrackerConnectionDialog(w fyne.Window) {
 				return
 			}
 			if err := SaveDefaultTrackerConnection(baseURL, port, enabledCheck.Checked); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save default tracker connection: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 			if err := SaveDefaultTrackerConnectionKey(keyEntry.Text); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save tracker shared key: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 			if defaultTrackerAutoLaunch() {
 				if err := SaveProperty(trackerAutoLaunchSetting, "false"); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
 			}
-			dialog.ShowInformation("Default Tracker Connection", "Default Tracker Connection updated. Restart OWLCMS to apply the change.", w)
+			dialog.ShowInformation(i18n.T("Connection.DefaultTitle"), i18n.T("Connection.Updated"), w)
 		},
 		w,
 	)
@@ -667,7 +690,7 @@ func showTrackerConnectionDialog(w fyne.Window) {
 }
 
 func builtinTrackerNote() *widget.Label {
-	note := widget.NewLabel("OWLCMS 70 and later contain a tracker, which starts and stops with OWLCMS. Uncheck only if the computer cannot run both: the features provided by the tracker are then not available.\nThe options below are for another tracker, in addition to the built-in one.")
+	note := widget.NewLabel(i18n.T("Connection.BuiltinNote"))
 	note.Wrapping = fyne.TextWrapWord
 	return note
 }
@@ -675,17 +698,17 @@ func builtinTrackerNote() *widget.Label {
 func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 	builtin := hasBuiltinTracker(version)
 	if !builtin && len(tracker.GetAllInstalledVersions()) == 0 {
-		dialog.ShowInformation("No Tracker Installed", "Install a Tracker version first (on the Tracker tab), then configure the connection.", w)
+		dialog.ShowInformation(i18n.T("Connection.NoTracker"), i18n.T("Connection.NoTrackerText"), w)
 		return
 	}
 	if err := InitEnv(); err != nil {
-		dialog.ShowError(fmt.Errorf("failed to load Tracker connection settings: %w", err), w)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
 		return
 	}
 	autoDefault := defaultTrackerAutoLaunch()
 	releaseProps, err := loadReleaseProperties(version)
 	if err != nil {
-		dialog.ShowError(fmt.Errorf("failed to load Tracker connection settings: %w", err), w)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
 		return
 	}
 	autoValue, hasAutoOverride := "", false
@@ -707,9 +730,9 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 	defaultKey, _ := GetDefaultTrackerConnectionKey()
 	keyOverride := shared.NewSharedKeyOverride(ownKey, hasOwnKey, ownKeyErr, defaultKey, "Tracker connection of OWLCMS "+version)
 	keyEntry := keyOverride.Entry
-	enabledCheck := widget.NewCheck("Enable Tracker connection", nil)
-	autoCheck := widget.NewCheck("Launch the latest locally installed tracker and connect when starting OWLCMS", nil)
-	useDefaultAuto := widget.NewCheck("Use default automatic launch setting", nil)
+	enabledCheck := widget.NewCheck(i18n.T("Connection.Enable"), nil)
+	autoCheck := widget.NewCheck(i18n.T("Connection.AutoLaunch"), nil)
+	useDefaultAuto := widget.NewCheck(i18n.T("Connection.UseDefaultAuto"), nil)
 	useDefaultAuto.SetChecked(!hasAutoOverride)
 	autoCheck.SetChecked((!hasAutoOverride && autoDefault) || (hasAutoOverride && trackerConnectionEnabled(autoValue)))
 	statusLabel := widget.NewLabel("")
@@ -717,20 +740,18 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 
 	updateStatusText := func() {
 		if autoCheck.Checked {
-			text := fmt.Sprintf("Graphical launches of version %s use the latest installed Tracker's port and shared key. Tracker stops when OWLCMS stops.", version)
+			text := i18n.T("Connection.AutoText")
 			if builtin {
-				text += " It is not launched when the built-in tracker uses the same port."
+				text += " " + i18n.T("Connection.AutoBuiltinNote")
 			}
 			statusLabel.SetText(text)
 			return
 		}
 		if enabledCheck.Checked {
 			trackerURL := effectiveTrackerURL(urlEntry.Text)
-			statusLabel.SetText(fmt.Sprintf("Version %s will connect to Tracker at %s%s.", version, trackerURL, trackerPortSuffix(trackerURL, effectiveTrackerPort(urlEntry.Text, portEntry.Text))))
-		} else if builtin {
-			statusLabel.SetText(fmt.Sprintf("Version %s will not connect to a separate tracker.", version))
+			statusLabel.SetText(i18n.T("Connection.VersionWill", version, trackerAddress(trackerURL, effectiveTrackerPort(urlEntry.Text, portEntry.Text))))
 		} else {
-			statusLabel.SetText(fmt.Sprintf("Version %s will not connect to Tracker.", version))
+			statusLabel.SetText(i18n.T("Connection.VersionWillNot", version))
 		}
 	}
 	enabledCheck.OnChanged = func(_ bool) {
@@ -766,11 +787,11 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 	builtinDefault, _ := builtinTrackerDefault()
 	builtinValue, hasBuiltinOverride, err := builtinTrackerOverride(version)
 	if err != nil {
-		dialog.ShowError(fmt.Errorf("failed to load the built-in tracker setting: %w", err), w)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
 		return
 	}
-	builtinCheck := widget.NewCheck("Run the built-in tracker", nil)
-	useDefaultBuiltin := widget.NewCheck("Use default built-in tracker setting", nil)
+	builtinCheck := widget.NewCheck(i18n.T("Connection.RunBuiltin"), nil)
+	useDefaultBuiltin := widget.NewCheck(i18n.T("Connection.UseDefaultBuiltin"), nil)
 	useDefaultBuiltin.OnChanged = func(useDefault bool) {
 		if useDefault {
 			builtinCheck.SetChecked(builtinDefault)
@@ -794,17 +815,17 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 		enabledCheck,
 		widget.NewForm(
 			widget.NewFormItem("URL", container.NewGridWrap(fyne.NewSize(300, urlEntry.MinSize().Height), urlEntry)),
-			widget.NewFormItem("Port Number", portEntry),
-			widget.NewFormItem("Shared Key", keyOverride.Row),
+			widget.NewFormItem(i18n.T("Port.Number"), portEntry),
+			widget.NewFormItem(i18n.T("Key.Label"), keyOverride.Row),
 		),
 		keyOverride.Status,
 		keyOverride.Notice,
 		statusLabel,
 	)
 	d := dialog.NewCustomConfirm(
-		"Tracker Connection",
-		"Save",
-		"Cancel",
+		i18n.T("Connection.Title"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -818,7 +839,7 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 					err = SavePropertyForRelease(version, builtinTrackerSetting, strconv.FormatBool(builtinCheck.Checked))
 				}
 				if err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save the built-in tracker setting: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
 			}
@@ -830,10 +851,10 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 			}
 			if autoCheck.Checked {
 				if err := saveAuto(); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
-				dialog.ShowInformation("Tracker Connection", fmt.Sprintf("Automatic Tracker launch enabled for graphical launches of version %s.", version), w)
+				dialog.ShowInformation(i18n.T("Connection.Title"), i18n.T("Connection.AutoEnabled"), w)
 				return
 			}
 			saveKey := func() bool {
@@ -844,7 +865,7 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 					keyErr = SaveTrackerConnectionKeyForRelease(version, keyEntry.Text)
 				}
 				if keyErr != nil {
-					dialog.ShowError(fmt.Errorf("failed to save tracker shared key: %w", keyErr), w)
+					shared.ShowError(i18n.Error("Error.Save", keyErr), w)
 					return false
 				}
 				return true
@@ -853,44 +874,44 @@ func showTrackerConnectionDialogForVersion(w fyne.Window, version string) {
 				baseURL := effectiveTrackerURL(urlEntry.Text)
 				port := effectiveTrackerPort(urlEntry.Text, portEntry.Text)
 				if portNumber, err := strconv.Atoi(port); err != nil || portNumber < 1 || portNumber > 65535 {
-					dialog.ShowError(fmt.Errorf("tracker connection port must be an integer between 1 and 65535"), w)
+					shared.ShowError(i18n.Error("Port.Invalid"), w)
 					return
 				}
 				if _, err := url.Parse(baseURL); err != nil {
-					dialog.ShowError(fmt.Errorf("tracker connection URL is invalid"), w)
+					shared.ShowError(i18n.Error("Connection.InvalidURL"), w)
 					return
 				}
 				if err := validateTrackerConnectionKey(baseURL, keyOverride.EffectiveKey()); err != nil {
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 					return
 				}
 				if err := ConfigureTrackerConnectionForReleaseURL(version, baseURL, port); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to enable tracker connection: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
 				if !saveKey() {
 					return
 				}
 				if err := saveAuto(); err != nil {
-					dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
+					shared.ShowError(i18n.Error("Error.Save", err), w)
 					return
 				}
-				dialog.ShowInformation("Tracker Connection", fmt.Sprintf("Tracker connection enabled for version %s%s. Restart OWLCMS for that version to apply the change.", version, trackerPortSuffix(baseURL, port)), w)
+				dialog.ShowInformation(i18n.T("Connection.Title"), i18n.T("Connection.Enabled", version, trackerAddress(baseURL, port)), w)
 				return
 			}
 
 			if err := DisableTrackerConnectionForRelease(version); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to disable tracker connection: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 			if !saveKey() {
 				return
 			}
 			if err := saveAuto(); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save automatic Tracker launch: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
-			dialog.ShowInformation("Tracker Connection", fmt.Sprintf("Tracker connection disabled for version %s. Restart OWLCMS for that version to apply the change.", version), w)
+			dialog.ShowInformation(i18n.T("Connection.Title"), i18n.T("Connection.Disabled", version), w)
 		},
 		w,
 	)
@@ -905,21 +926,21 @@ func showPortNumberDialog(w fyne.Window) {
 	portEntry.SetPlaceHolder("8080")
 	portEntry.SetText(GetPort())
 	portInput := container.NewGridWrap(mdnsHostNameInput.MinSize(), portEntry)
-	portStatusLabel := widget.NewLabel("Selected port will apply to future installs. To change the port on an already installed version, use the Option menu for that version.")
+	portStatusLabel := widget.NewLabel(i18n.T("Port.FutureInstalls", i18n.T("Common.Options")))
 	portStatusLabel.Wrapping = fyne.TextWrapWord
 
 	content := container.NewVBox(
 		widget.NewForm(
-			widget.NewFormItem("Default .local Host Name", container.NewHBox(mdnsHostNameInput, widget.NewLabel(".local"))),
-			widget.NewFormItem("Port Number", portInput),
+			widget.NewFormItem(i18n.T("Port.HostName"), container.NewHBox(mdnsHostNameInput, widget.NewLabel(".local"))),
+			widget.NewFormItem(i18n.T("Port.Number"), portInput),
 		),
 		portStatusLabel,
 	)
 
 	d := dialog.NewCustomConfirm(
-		"Default Host Name and Port Number",
-		"Save",
-		"Cancel",
+		i18n.T("Port.HostTitle"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -929,22 +950,22 @@ func showPortNumberDialog(w fyne.Window) {
 			mdnsHostName := strings.TrimSpace(mdnsHostNameEntry.Text)
 			newPort := strings.TrimSpace(portEntry.Text)
 			if newPort == "" {
-				dialog.ShowError(fmt.Errorf("port number is required"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			portNumber, err := strconv.Atoi(newPort)
 			if err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			if err := SaveProperty(mdnsEnv, mdnsHostName); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save mDNS host name: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 			if err := SaveProperty("OWLCMS_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save OWLCMS port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 		},
@@ -958,19 +979,19 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 	portEntry := widget.NewEntry()
 	portEntry.SetPlaceHolder("8080")
 	portEntry.SetText(GetPortForRelease(version))
-	portStatusLabel := widget.NewLabel(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+	portStatusLabel := widget.NewLabel(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	portEntry.OnChanged = func(_ string) {
-		portStatusLabel.SetText(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+		portStatusLabel.SetText(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	}
 
 	content := container.NewVBox(
-		widget.NewForm(widget.NewFormItem("Port Number", portEntry)),
+		widget.NewForm(widget.NewFormItem(i18n.T("Port.Number"), portEntry)),
 		portStatusLabel,
 	)
 	d := dialog.NewCustomConfirm(
-		"OWLCMS Port Number",
-		"Save",
-		"Cancel",
+		i18n.T("Port.Title", "OWLCMS"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -979,22 +1000,22 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 
 			newPort := strings.TrimSpace(portEntry.Text)
 			if newPort == "" {
-				dialog.ShowError(fmt.Errorf("port number is required"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			portNumber, err := strconv.Atoi(newPort)
 			if err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			if err := SavePropertyForRelease(version, "OWLCMS_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save OWLCMS port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 
-			dialog.ShowInformation("Port Updated", fmt.Sprintf("OWLCMS port for version %s set to %s. Restart OWLCMS to apply the new port.", version, newPort), w)
+			dialog.ShowInformation(i18n.T("Port.Updated"), i18n.T("Port.UpdatedText", "OWLCMS "+version, newPort), w)
 		},
 		w,
 	)
@@ -1014,7 +1035,7 @@ func refreshAvailableVersions(w fyne.Window) {
 		releases, err := fetchReleases()
 		if err != nil {
 			fyne.Do(func() {
-				dialog.ShowError(fmt.Errorf("failed to refresh available versions: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Refresh", err), w)
 			})
 			return
 		}
@@ -1077,7 +1098,7 @@ func ShowDownloadables() {
 	if len(allReleases) == 0 {
 		if downloadContainer != nil {
 			downloadContainer.Objects = []fyne.CanvasObject{
-				widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+				widget.NewLabel(i18n.T("Tab.NotConnected")),
 			}
 			downloadContainer.Refresh()
 		}
@@ -1146,34 +1167,49 @@ func goBackToMainScreen() {
 
 func restoreOwlcmsRunningUI(version, port string, pid int) {
 	currentVersion = version
-	stopButton.SetText(fmt.Sprintf("Stop OWLCMS %s", version))
+	showOwlcmsRunning(version, port, pid)
+	configureTrackerConnectionUI(version, nil)
+	go func() {
+		running := runningBuiltinTracker()
+		fyne.Do(func() { showBuiltinTrackerLink(running) })
+	}()
+	hideStartupLogArea()
+	stopContainer.Refresh()
+}
+
+// redrawRunningDisplay shows the running OWLCMS after the tab was created again. The texts of an OWLCMS that is
+// starting or stopping are left as they are: they change when it is ready or stopped.
+func redrawRunningDisplay() {
+	setOwlcmsTabModeRunning()
+	if activeRuntime == nil || !urlLink.Visible() || stopInProgress.Load() {
+		return
+	}
+	showOwlcmsRunning(currentVersion, activeRuntime.Port, activeRuntime.PID)
+	configureTrackerConnectionUI(currentVersion, shownLaunchParams)
+}
+
+func showOwlcmsRunning(version, port string, pid int) {
+	stopButton.SetText(i18n.T("Program.StopVersion", "OWLCMS "+version))
 	stopButton.Show()
-	statusLabel.SetText(fmt.Sprintf("OWLCMS running (PID: %d) on port %s", pid, port))
+	statusLabel.SetText(i18n.T("Program.Running", "OWLCMS", pid, port))
 	statusLabel.Show()
 	stopContainer.Show()
 	setOwlcmsTabModeRunning()
 
 	url := fmt.Sprintf("http://localhost:%s", port)
 	urlLink.SetURLFromString(url)
-	urlLink.SetText("Open OWLCMS in a browser")
+	urlLink.SetText(i18n.T("Program.OpenInBrowser", "OWLCMS"))
 	urlLink.Show()
 	configureTokenUI()
-	configureTrackerConnectionUI(version, nil)
-	go func() {
-		running := runningBuiltinTracker()
-		fyne.Do(func() { showBuiltinTrackerLink(running) })
-	}()
 
 	appDir := filepath.Join(installDir, version)
-	appDirLink.SetText(fmt.Sprintf("Open OWLCMS %s directory", version))
+	appDirLink.SetText(i18n.T("Program.OpenDirectory", "OWLCMS "+version))
 	appDirLink.SetURL(nil)
 	appDirLink.OnTapped = func() {
 		shared.OpenFileExplorer(appDir)
 	}
 	appDirLink.Show()
 	configureTailLogLink(version, appDir)
-	hideStartupLogArea()
-	stopContainer.Refresh()
 }
 
 // configureTokenUI offers to copy the token the running OWLCMS expects for maintenance requests (simulation page,
@@ -1183,13 +1219,14 @@ func configureTokenUI() {
 		tokenRow.Hide()
 		return
 	}
-	tokenLabel.SetText("Control panel token")
+	tokenLabel.SetText(i18n.T("Owlcms.Token"))
 	tokenRow.Show()
 }
 
 // configureTrackerConnectionUI shows the trackers OWLCMS is connected to; params is nil for an OWLCMS that was already
 // running.
 func configureTrackerConnectionUI(version string, params *owlcmsLaunchParams) {
+	shownLaunchParams = params
 	connectionURL := ""
 	if params != nil {
 		showBuiltinTrackerLink(params.BuiltinTracker)
@@ -1234,7 +1271,7 @@ func showSeparateTracker(connectionURL string) {
 	if connectionURL == "" {
 		return
 	}
-	trackerConnectionLabel.SetText(fmt.Sprintf("Connecting to tracker %s  ", connectionURL))
+	trackerConnectionLabel.SetText(i18n.T("Connection.Connecting", connectionURL) + "  ")
 
 	browserURL, err := url.Parse(connectionURL)
 	if err != nil {
@@ -1250,7 +1287,7 @@ func showSeparateTracker(connectionURL string) {
 	}
 	browserURL.Path = ""
 	trackerURLLink.SetURL(browserURL)
-	trackerURLLink.SetText("Open Tracker in a browser")
+	trackerURLLink.SetText(i18n.T("Program.OpenInBrowser", "Tracker"))
 	separateTrackerRow.Show()
 }
 
@@ -1287,7 +1324,7 @@ func reconnectOwlcmsRuntime(running *RunningOwlcms) bool {
 
 // checkJava checks for Java and downloads it if not found
 func checkJava(statusLabel *widget.Label) error {
-	statusLabel.SetText("Checking for the Java language runtime.")
+	statusLabel.SetText(i18n.T("Java.Checking"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 	if stopButton != nil {
@@ -1303,7 +1340,7 @@ func checkJava(statusLabel *widget.Label) error {
 
 	err := javacheck.CheckJava(statusLabel)
 	if err != nil {
-		statusLabel.SetText("Could not install a Java runtime.")
+		statusLabel.SetText(i18n.T("Java.InstallFailed"))
 		statusLabel.Refresh()
 		return err
 	}
@@ -1321,7 +1358,7 @@ func checkForNewerVersion() {
 
 	if latestInstalled == "" {
 		messageBox := container.NewHBox(
-			widget.NewLabel("No version is installed."),
+			widget.NewLabel(i18n.T("Tab.NoVersion")),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
@@ -1332,7 +1369,7 @@ func checkForNewerVersion() {
 	log.Printf("Latest installed version: %s\n", latestInstalled)
 
 	if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
-		messageBox := shared.CreateUpdatesNotification(updates, "Install as new version",
+		messageBox := shared.CreateUpdatesNotification(updates, i18n.T("Tab.InstallAsNew"),
 			GetReleaseTagURL,
 			func(version string) { confirmAndDownloadVersion(version, mainWindow) },
 			releasesPageLink)
@@ -1354,12 +1391,12 @@ func checkForNewerVersion() {
 	log.Printf("OWLCMS:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
 
 	messageBox := container.NewHBox(
-		widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
+		widget.NewLabel(func() string {
 			if containsPreReleaseTag(latestInstalled) {
-				return "prerelease"
+				return i18n.T("Tab.LatestPrerelease", latestInstalled)
 			}
-			return "stable"
-		}(), latestInstalled)),
+			return i18n.T("Tab.LatestStable", latestInstalled)
+		}()),
 		releaseNotesLink,
 		releasesPageLink(latestInstalled),
 	)
@@ -1385,7 +1422,7 @@ func updateExplanation() {
 			return
 		}
 		downloadContainer.Objects = []fyne.CanvasObject{
-			widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+			widget.NewLabel(i18n.T("Tab.NotConnected")),
 		}
 		downloadContainer.Refresh()
 		return
@@ -1407,10 +1444,10 @@ func updateExplanation() {
 			} else {
 				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version. The current database will be copied to the new version, as well as local changes made to the configuration since the previous installation.")
+			singleOrMultiVersionLabel.SetText(i18n.T("Tab.UpdateAboveCopied"))
 		}
 	} else {
-		singleOrMultiVersionLabel.SetText("You have several versions installed. Use the Import button if you wish to copy the database and local configuration changes from a previous version.")
+		singleOrMultiVersionLabel.SetText(i18n.T("Tab.SeveralVersionsImport", i18n.T("Common.Import")))
 	}
 	singleOrMultiVersionLabel.Wrapping = fyne.TextWrapWord
 	singleOrMultiVersionLabel.Show()
@@ -1425,21 +1462,21 @@ func computeVersionScrollHeight(numVersions int) float32 {
 
 func uninstallAll() {
 	w := fyne.CurrentApp().Driver().AllWindows()[0]
-	dialog.ShowConfirm("Confirm Uninstall", "This will remove all the data and configurations currently stored.\nIf you proceed, this cannot be undone. Restarting the program will create new data.", func(confirm bool) {
+	dialog.ShowConfirm(i18n.T("Uninstall.Title"), i18n.T("Uninstall.TextOwlcms"), func(confirm bool) {
 		if !confirm {
 			return
 		}
 		log.Printf("Removing all data from: %s\n", installDir)
-		shared.RunWithBusyDialog(w, "Removing OWLCMS...",
+		shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "OWLCMS"),
 			func() error { return os.RemoveAll(installDir) },
 			func(err error) {
 				if err != nil {
 					log.Printf("Failed to remove all data: %v\n", err)
-					dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), w)
+					shared.ShowError(i18n.Error("Uninstall.Failed", err), w)
 					return
 				}
 				log.Println("All data removed successfully")
-				dialog.ShowInformation("Success", "All data removed successfully", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Uninstall.Done"), w)
 				// Do not quit the control panel. Refresh the UI so the uninstalled explanation appears.
 				setOwlcmsTabMode(mainWindow)
 			})

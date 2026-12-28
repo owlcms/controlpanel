@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -128,9 +129,9 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 			confirmAndDownloadVersion(selected, w)
 		}
 	})
-	releaseSelect.PlaceHolder = "Select a version to install"
+	releaseSelect.PlaceHolder = i18n.T("Install.ChooseRelease")
 
-	prereleaseCheckbox = widget.NewCheck("Show Prereleases", func(checked bool) {
+	prereleaseCheckbox = widget.NewCheck(i18n.T("Install.ShowPrereleases"), func(checked bool) {
 		showPrereleases = checked
 		// Refetch to get updated list when toggling prereleases.
 		go func() {
@@ -197,8 +198,8 @@ func setupReleaseDropdown(w fyne.Window) {
 }
 
 func confirmAndDownloadVersion(version string, w fyne.Window) {
-	dialog.ShowConfirm("Confirm Download",
-		fmt.Sprintf("Do you want to download and install Tracker version %s?", version),
+	dialog.ShowConfirm(i18n.T("Install.ConfirmDownload"),
+		i18n.T("Install.ConfirmDownloadText", "Tracker "+version),
 		func(confirm bool) {
 			if confirm {
 				shared.PromptForInstallVersionName(installDir, version, w, func(newVersion string) {
@@ -216,11 +217,11 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 	if w != nil {
 		progressBar = widget.NewProgressBar()
 		progressBar.SetValue(0.01)
-		messageLabel = widget.NewLabel(fmt.Sprintf("Preparing to download Tracker %s...", downloadVersion))
+		messageLabel = widget.NewLabel(i18n.T("Install.Preparing", "Tracker "+downloadVersion))
 		content := container.NewVBox(messageLabel, progressBar)
 		progressDialog = dialog.NewCustom(
-			"Installing Tracker",
-			"Please wait...",
+			i18n.T("Install.Installing", "Tracker"),
+			i18n.T("Common.PleaseWait"),
 			content,
 			w)
 		progressDialog.Show()
@@ -232,7 +233,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 	runInstall := func() {
 		if w != nil {
 			fyne.Do(func() {
-				messageLabel.SetText(fmt.Sprintf("Downloading Tracker %s...", downloadVersion))
+				messageLabel.SetText(i18n.T("Install.Downloading", "Tracker "+downloadVersion))
 				messageLabel.Refresh()
 			})
 		} else {
@@ -256,12 +257,12 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 
 		if w != nil {
 			fyne.Do(func() {
-				messageLabel.SetText("Extracting files...")
+				messageLabel.SetText(i18n.T("Install.ExtractingFiles"))
 				messageLabel.Refresh()
 			})
 		} else {
 			log.Println("\nExtracting files...")
-			fmt.Println("Extracting files...")
+			fmt.Println(i18n.T("Install.ExtractingFiles"))
 		}
 
 		extractProgress := func(extracted, total int64) {
@@ -280,7 +281,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 			if w != nil {
 				fyne.Do(func() {
 					progressDialog.Hide()
-					dialog.ShowError(err, w)
+					shared.ShowError(err, w)
 				})
 			} else {
 				log.Printf("Error: %v", err)
@@ -297,20 +298,16 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Node: true})
 
-		message := fmt.Sprintf(
-			"Successfully installed Tracker version %s\n\n"+
-				"Location: %s\n\n"+
-				"The program files have been extracted to the above directory.",
-			result.Version, result.Path)
+		message := i18n.T("Install.CompleteText", "Tracker "+result.Version) + "\n\n" + result.Path
 
 		if w != nil {
 			fyne.Do(func() {
 				progressDialog.Hide()
 				HideDownloadables()
 				setTrackerTabMode(w)
-				dialog.ShowInformation("Installation Complete", message, w)
+				dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 				if runtimeErr != nil && !errors.Is(runtimeErr, context.Canceled) {
-					dialog.ShowError(runtimeErr, w)
+					shared.ShowError(runtimeErr, w)
 				}
 			})
 		}
@@ -419,11 +416,11 @@ func checkForNewerVersion() {
 		log.Printf("Tracker - Latest installed version: %s\n", latestInstalled)
 
 		if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
-			messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+			messageBox := shared.CreateUpdatesNotification(updates, i18n.T("Tab.InstallAsNew"),
 				func(version string) string { return "https://github.com/owlcms/tracker/releases/tag/" + version },
 				func(version string) { confirmAndDownloadVersion(version, mainWindow) },
 				func(string) *widget.Hyperlink {
-					return shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/tracker/releases")
+					return shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), "https://github.com/owlcms/tracker/releases")
 				})
 			updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 			updateTitleContainer.Refresh()
@@ -434,28 +431,28 @@ func checkForNewerVersion() {
 		// Show message with release notes link (no newer version found)
 		releaseURL := fmt.Sprintf("https://github.com/owlcms/tracker/releases/tag/%s", latestInstalled)
 		parsedURL, _ := url.Parse(releaseURL)
-		releaseNotesLink := widget.NewHyperlink("Release Notes", parsedURL)
+		releaseNotesLink := widget.NewHyperlink(i18n.T("Common.ReleaseNotes"), parsedURL)
 		// Ensure hyperlink visible for installed prerelease/stable
 		releaseNotesLink.Show()
 		// Log what we think is installed for debugging
 		log.Printf("Tracker:updateTitle - latestInstalled=%q installedVersions=%v", latestInstalled, getAllInstalledVersions())
 
 		messageBox := container.NewHBox(
-			widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", func() string {
+			widget.NewLabel(func() string {
 				if containsPreReleaseTag(latestInstalled) {
-					return "prerelease"
+					return i18n.T("Tab.LatestPrerelease", latestInstalled)
 				}
-				return "stable"
-			}(), latestInstalled)),
+				return i18n.T("Tab.LatestStable", latestInstalled)
+			}()),
 			releaseNotesLink,
-			shared.NewAllReleasesLink("Show all available", "https://github.com/owlcms/tracker/releases"),
+			shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), "https://github.com/owlcms/tracker/releases"),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
 		updateTitleContainer.Show()
 	} else {
 		messageBox := container.NewHBox(
-			widget.NewLabel("No version installed. Select a version to download below."),
+			widget.NewLabel(i18n.T("Tab.NoVersionSelect")),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
@@ -477,7 +474,7 @@ func updateExplanation() {
 			return
 		}
 		downloadContainer.Objects = []fyne.CanvasObject{
-			widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+			widget.NewLabel(i18n.T("Tab.NotConnected")),
 		}
 		downloadContainer.Show()
 		downloadContainer.Refresh()
@@ -500,10 +497,10 @@ func updateExplanation() {
 			} else {
 				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version.")
+			singleOrMultiVersionLabel.SetText(i18n.T("Tab.UpdateAbove"))
 		}
 	} else {
-		singleOrMultiVersionLabel.SetText("You have several versions installed.")
+		singleOrMultiVersionLabel.SetText(i18n.T("Tab.SeveralVersions"))
 	}
 	singleOrMultiVersionLabel.Wrapping = fyne.TextWrapWord
 	singleOrMultiVersionLabel.Show()

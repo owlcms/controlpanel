@@ -1,7 +1,7 @@
 package shared
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 	"log"
 	"os"
 	"path/filepath"
@@ -71,17 +71,17 @@ func ProcessLocalZipFile(zipPath string, w fyne.Window, versionPlaceholder strin
 	// If version couldn't be determined, ask the user
 	if err != nil {
 		content := widget.NewEntry()
-		content.SetPlaceHolder("e.g., " + versionPlaceholder)
+		content.SetPlaceHolder(versionPlaceholder)
 
-		message := widget.NewLabel("Could not identify a version number in the file name, please provide one")
+		message := widget.NewLabel(i18n.T("Version.EnterText"))
 		message.Wrapping = fyne.TextWrapWord
 
 		formContent := container.NewVBox(message, content)
 
 		versionDialog := dialog.NewCustomConfirm(
-			"Enter Version",
-			"Install",
-			"Cancel",
+			i18n.T("Version.EnterTitle"),
+			i18n.T("Common.Install"),
+			i18n.T("Fyne.Cancel"),
 			formContent,
 			func(confirmed bool) {
 				if !confirmed || content.Text == "" {
@@ -91,7 +91,7 @@ func ProcessLocalZipFile(zipPath string, w fyne.Window, versionPlaceholder strin
 				if IsValidSemVer(content.Text) {
 					installFunc(zipPath, content.Text)
 				} else {
-					dialog.ShowError(fmt.Errorf("invalid version format, please use semantic versioning (e.g., %s)", versionPlaceholder), w)
+					ShowError(i18n.Error("Version.EnterInvalid", versionPlaceholder), w)
 				}
 			},
 			w,

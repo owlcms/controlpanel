@@ -1,6 +1,7 @@
 package video
 
 import (
+	"controlpanel/shared/i18n"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -133,9 +134,9 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 			confirmAndDownloadVersion(selected, w)
 		}
 	})
-	releaseSelect.PlaceHolder = "Select a version to install"
+	releaseSelect.PlaceHolder = i18n.T("Install.ChooseRelease")
 
-	prereleaseCheckbox = widget.NewCheck("Show Prereleases", func(checked bool) {
+	prereleaseCheckbox = widget.NewCheck(i18n.T("Install.ShowPrereleases"), func(checked bool) {
 		showPrereleases = checked
 		go func() {
 			releases, err := fetchReleases()
@@ -196,8 +197,8 @@ func setupReleaseDropdown(w fyne.Window) {
 }
 
 func confirmAndDownloadVersion(version string, w fyne.Window) {
-	dialog.ShowConfirm("Confirm Download",
-		fmt.Sprintf("Do you want to download and install Video module version %s?", version),
+	dialog.ShowConfirm(i18n.T("Install.ConfirmDownload"),
+		i18n.T("Install.ConfirmDownloadText", i18n.T("Module.Video")+" "+version),
 		func(confirm bool) {
 			if confirm {
 				shared.PromptForInstallVersionName(installDir, version, w, func(newVersion string) {
@@ -212,7 +213,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 	var progressDialog dialog.Dialog
 	var progressBar *widget.ProgressBar
 	fyne.DoAndWait(func() {
-		progressDialog, progressBar = customdialog.NewDownloadDialog("Installing Video Module", w, cancel)
+		progressDialog, progressBar = customdialog.NewDownloadDialog(i18n.T("Install.Installing", i18n.T("Module.Video")), w, cancel)
 		progressDialog.Show()
 	})
 
@@ -222,7 +223,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 	if err := shared.EnsureDir0755(versionDir); err != nil {
 		fyne.Do(func() {
 			progressDialog.Hide()
-			dialog.ShowError(fmt.Errorf("creating version directory: %w", err), w)
+			shared.ShowError(i18n.Error("Install.Failed", err), w)
 		})
 		return
 	}
@@ -248,7 +249,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		fyne.Do(func() {
 			progressDialog.Hide()
 			if !cancelled {
-				dialog.ShowError(fmt.Errorf("video download failed: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 			}
 		})
 		return
@@ -264,7 +265,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		log.Printf("Failed to extract video config files (binary=%s, configDir=%s): %v", videoPath, versionDir, err)
 		fyne.Do(func() {
 			progressDialog.Hide()
-			dialog.ShowError(fmt.Errorf("failed to extract video config files: %w", err), w)
+			shared.ShowError(i18n.Error("Install.Failed", err), w)
 		})
 		return
 	}
@@ -283,11 +284,9 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		return
 	}
 
-	message := fmt.Sprintf(
-		"Successfully installed Video module version %s\n\nLocation: %s",
-		installVersion, versionDir)
+	message := i18n.T("Install.CompleteText", i18n.T("Module.Video")+" "+installVersion) + "\n\n" + versionDir
 	fyne.Do(func() {
-		dialog.ShowInformation("Installation Complete", message, w)
+		dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 		HideDownloadables()
 
 		setVideoTabMode(w)
@@ -344,7 +343,7 @@ func checkForNewerVersion() {
 
 	if latestInstalled == "" {
 		messageBox := container.NewHBox(
-			widget.NewLabel("No version installed. Select a version to download below."),
+			widget.NewLabel(i18n.T("Tab.NoVersionSelect")),
 		)
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
@@ -355,10 +354,12 @@ func checkForNewerVersion() {
 	log.Printf("Video - Latest installed: %s", latestInstalled)
 
 	if updates := shared.SelectUpdates(getAllInstalledVersions(), allReleases); len(updates) > 0 {
-		messageBox := shared.CreateUpdatesNotification(updates, "Install as additional version",
+		messageBox := shared.CreateUpdatesNotification(updates, i18n.T("Tab.InstallAsNew"),
 			func(version string) string { return fmt.Sprintf("%s/tag/%s", releasesPage, version) },
 			func(version string) { confirmAndDownloadVersion(version, mainWindow) },
-			func(string) *widget.Hyperlink { return shared.NewAllReleasesLink("Show all available", releasesPage) })
+			func(string) *widget.Hyperlink {
+				return shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), releasesPage)
+			})
 		updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 		updateTitleContainer.Refresh()
 		updateTitleContainer.Show()
@@ -366,13 +367,13 @@ func checkForNewerVersion() {
 	}
 
 	// Already up to date
-	versionType := "stable"
+	installed := i18n.T("Tab.LatestStable", latestInstalled)
 	if containsPreReleaseTag(latestInstalled) {
-		versionType = "prerelease"
+		installed = i18n.T("Tab.LatestPrerelease", latestInstalled)
 	}
 	messageBox := container.NewHBox(
-		widget.NewLabel(fmt.Sprintf("The latest %s version %s is installed.", versionType, latestInstalled)),
-		shared.NewAllReleasesLink("Show all available", releasesPage),
+		widget.NewLabel(installed),
+		shared.NewAllReleasesLink(i18n.T("Tab.AllReleases"), releasesPage),
 	)
 	updateTitleContainer.Objects = []fyne.CanvasObject{messageBox}
 	updateTitleContainer.Refresh()
@@ -385,7 +386,7 @@ func updateExplanation() {
 			return
 		}
 		downloadContainer.Objects = []fyne.CanvasObject{
-			widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+			widget.NewLabel(i18n.T("Tab.NotConnected")),
 		}
 		downloadContainer.Show()
 		downloadContainer.Refresh()
@@ -407,10 +408,10 @@ func updateExplanation() {
 			} else {
 				downloadContainer.Objects = append([]fyne.CanvasObject{singleOrMultiVersionLabel}, downloadContainer.Objects...)
 			}
-			singleOrMultiVersionLabel.SetText("Use the Update button above to install the latest version.")
+			singleOrMultiVersionLabel.SetText(i18n.T("Tab.UpdateAbove"))
 		}
 	} else {
-		singleOrMultiVersionLabel.SetText("You have several versions installed.")
+		singleOrMultiVersionLabel.SetText(i18n.T("Tab.SeveralVersions"))
 	}
 	singleOrMultiVersionLabel.Wrapping = fyne.TextWrapWord
 	singleOrMultiVersionLabel.Show()
@@ -432,7 +433,7 @@ func updateVersion(existingVersion, targetVersion string, w fyne.Window) {
 	var progressDialog dialog.Dialog
 	var progressBar *widget.ProgressBar
 	fyne.DoAndWait(func() {
-		progressDialog, progressBar = customdialog.NewDownloadDialog("Updating Video Module", w, cancel)
+		progressDialog, progressBar = customdialog.NewDownloadDialog(i18n.T("Install.Updating", i18n.T("Module.Video")), w, cancel)
 		progressDialog.Show()
 	})
 
@@ -441,7 +442,7 @@ func updateVersion(existingVersion, targetVersion string, w fyne.Window) {
 	if err := shared.EnsureDir0755(newVersionDir); err != nil {
 		fyne.Do(func() {
 			progressDialog.Hide()
-			dialog.ShowError(fmt.Errorf("creating version directory: %w", err), w)
+			shared.ShowError(i18n.Error("Install.Failed", err), w)
 		})
 		return
 	}
@@ -462,7 +463,7 @@ func updateVersion(existingVersion, targetVersion string, w fyne.Window) {
 		fyne.Do(func() {
 			progressDialog.Hide()
 			if !cancelled {
-				dialog.ShowError(fmt.Errorf("video download failed: %w", err), w)
+				shared.ShowError(i18n.Error("Install.Failed", err), w)
 			}
 		})
 		return
@@ -479,7 +480,7 @@ func updateVersion(existingVersion, targetVersion string, w fyne.Window) {
 	fyne.Do(func() {
 		progressBar.SetValue(1.0)
 		progressDialog.Hide()
-		dialog.ShowInformation("Update Complete", fmt.Sprintf("Successfully updated Video module to version %s", targetInstallVersion), w)
+		dialog.ShowInformation(i18n.T("Install.UpdateComplete"), i18n.T("Install.UpdateCompleteText", i18n.T("Module.Video"), targetInstallVersion), w)
 
 		recomputeVersionList(w)
 		checkForNewerVersion()

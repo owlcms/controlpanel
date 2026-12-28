@@ -1,7 +1,7 @@
 package tracker
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 	"image/color"
 	"log"
 	"os"
@@ -113,26 +113,14 @@ func HandleSignalCleanup() {
 	}
 }
 
-// CreateTab creates and returns the Tracker tab content
-func CreateTab(w fyne.Window) *fyne.Container {
-	// Store main window reference
-	mainWindow = w
-
-	log.Println("Creating Tracker tab content")
-	if err := InitEnv(); err != nil {
-		log.Printf("Failed to initialize Tracker environment: %v", err)
-		dialog.ShowError(fmt.Errorf("failed to initialize Tracker environment: %w", err), w)
-	}
-
+// createRunningDisplay creates what the tab shows about a started Tracker. It is created once: when the tab is created
+// again in another language, the launch or the stop that is under way still uses it.
+func createRunningDisplay(w fyne.Window) {
 	// Create stop button and status label
-	stopButton = widget.NewButtonWithIcon("Stop", theme.CancelIcon(), nil)
+	stopButton = widget.NewButtonWithIcon(i18n.T("Common.Stop"), theme.CancelIcon(), nil)
 	stopButton.Importance = widget.SuccessImportance // Dark green, matching Firmata
 	statusLabel = widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord
-
-	// Create containers
-	downloadContainer = container.NewVBox()
-	versionContainer = container.NewStack()
 
 	// Create URL hyperlink
 	urlLink = widget.NewHyperlink("", nil)
@@ -146,10 +134,50 @@ func CreateTab(w fyne.Window) *fyne.Container {
 
 	stopContainer = container.NewVBox(widget.NewSeparator(), stopButton, statusLabel, urlLink, appDirLink, tailLogLink)
 
+	// Configure stop button behavior (confirm before stopping)
+	stopButton.OnTapped = func() {
+		log.Println("Stop button tapped")
+		confirmDialog := dialog.NewConfirm(
+			i18n.T("Program.ConfirmStop"),
+			i18n.T("Program.ConfirmStopText", "Tracker"),
+			func(confirm bool) {
+				if confirm {
+					stopProcess(currentVersion, stopButton, downloadContainer, versionContainer, statusLabel, w)
+				}
+			},
+			w,
+		)
+		confirmDialog.SetConfirmText(i18n.T("Common.Stop"))
+		confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
+		confirmDialog.Show()
+	}
+	stopButton.Hide()
+	stopContainer.Hide()
+}
+
+// CreateTab creates and returns the Tracker tab content. It is called again to show the tab in another language.
+func CreateTab(w fyne.Window) *fyne.Container {
+	// Store main window reference
+	mainWindow = w
+
+	log.Println("Creating Tracker tab content")
+	if err := InitEnv(); err != nil {
+		log.Printf("Failed to initialize Tracker environment: %v", err)
+		shared.ShowError(i18n.Error("Error.Load", err), w)
+	}
+
+	if stopContainer == nil {
+		createRunningDisplay(w)
+	}
+
+	// Create containers
+	downloadContainer = container.NewVBox()
+	versionContainer = container.NewStack()
+
 	// Initialize download titles
 	updateTitle = widget.NewRichTextFromMarkdown("")
 	updateTitleContainer = container.NewHBox(updateTitle)
-	downloadButtonTitle = widget.NewHyperlink("Click here to install additional versions.", nil)
+	downloadButtonTitle = widget.NewHyperlink(i18n.T("Tab.InstallAdditional"), nil)
 	downloadButtonTitle.OnTapped = func() {
 		if !downloadsShown {
 			ShowDownloadables()
@@ -158,26 +186,6 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		}
 	}
 	singleOrMultiVersionLabel = widget.NewLabel("")
-
-	// Configure stop button behavior (confirm before stopping)
-	stopButton.OnTapped = func() {
-		log.Println("Stop button tapped")
-		confirmDialog := dialog.NewConfirm(
-			"Confirm Stop",
-			"Stop the running Tracker process?",
-			func(confirm bool) {
-				if confirm {
-					stopProcess(currentVersion, stopButton, downloadContainer, versionContainer, statusLabel, w)
-				}
-			},
-			w,
-		)
-		confirmDialog.SetConfirmText("Stop")
-		confirmDialog.SetDismissText("Cancel")
-		confirmDialog.Show()
-	}
-	stopButton.Hide()
-	stopContainer.Hide()
 
 	// Create menu bar
 	menuBar := createMenuBar(w)
@@ -200,7 +208,11 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		nil,               // Right
 		versionContainer,  // Center (expands to fill space)
 	)
-	statusLabel.SetText("Checking installation status...")
+	if IsRunning() {
+		redrawRunningDisplay()
+		return mainContent
+	}
+	statusLabel.SetText(i18n.T("Tab.CheckingInstallation"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 	stopContainer.Show()
@@ -263,6 +275,15 @@ func showVersionListMode() {
 	}
 }
 
+// redrawRunningDisplay shows the running Tracker after the tab was created again. The texts of a Tracker that is
+// starting are left as they are: they change when it is ready.
+func redrawRunningDisplay() {
+	setTrackerTabModeRunning()
+	if activeRuntime != nil && urlLink.Visible() {
+		restoreTrackerRunningUI(currentVersion, activeRuntime.Port, activeRuntime.PID)
+	}
+}
+
 func setTrackerTabModeRunning() {
 	if topInstallContent != nil {
 		topInstallContent.Hide()
@@ -287,13 +308,13 @@ func setTrackerTabModeRunning() {
 }
 
 func createOptionsMenu(w fyne.Window) *widget.Button {
-	setPortItem := fyne.NewMenuItem("Default Tracker Port", func() {
+	setPortItem := fyne.NewMenuItem(i18n.T("Tab.DefaultPort"), func() {
 		showPortNumberDialog(w)
 	})
-	sharedKeyItem := fyne.NewMenuItem("Default Shared Key", func() {
+	sharedKeyItem := fyne.NewMenuItem(i18n.T("Key.DefaultTitle"), func() {
 		showSharedKeyDialog(w, "")
 	})
-	return shared.CreateMenuButton("Options", []*fyne.MenuItem{setPortItem, sharedKeyItem})
+	return shared.CreateMenuButton(i18n.T("Common.Options"), []*fyne.MenuItem{setPortItem, sharedKeyItem})
 }
 
 // showSharedKeyDialog edits the default key when version is empty, otherwise the key of that version.
@@ -303,19 +324,17 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 	var keyOverride *shared.SharedKeyOverride
 	var enabledCheck *widget.Check
 	var extra []fyne.CanvasObject
-	title := "Default Tracker Shared Key"
-	scope := "New Tracker versions"
+	title := i18n.T("Key.DefaultTitle")
 	if version == "" {
 		savedKey, loadErr := GetDefaultSharedKey()
 		var keyNotice *widget.Label
 		keyEntry, keyRow, keyNotice = shared.NewClearableSharedKeyField(savedKey, loadErr, "default Tracker")
-		keyEntry.SetPlaceHolder("optional")
-		enabledCheck = widget.NewCheck("Use default key on new Tracker versions", nil)
+		keyEntry.SetPlaceHolder(i18n.T("Key.Optional"))
+		enabledCheck = widget.NewCheck(i18n.T("Key.UseOnNew"), nil)
 		enabledCheck.SetChecked(GetDefaultSharedKeyEnabled())
 		extra = []fyne.CanvasObject{keyNotice}
 	} else {
-		title = "Tracker Shared Key"
-		scope = "Version " + version
+		title = i18n.T("Key.Title")
 		ownKey, hasOwnKey, ownKeyErr := GetOwnSharedKeyForRelease(version)
 		defaultKey, _ := GetDefaultSharedKey()
 		keyOverride = shared.NewSharedKeyOverride(ownKey, hasOwnKey, ownKeyErr, defaultKey, "Tracker "+version)
@@ -333,9 +352,9 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 			effectiveKey = ""
 		}
 		if shared.IsSecretSet(effectiveKey) {
-			help.SetText(scope + " will only accept OWLCMS connections that send this key. In the OWLCMS tab, enter the same key under Options > Tracker Connection. Use Clear Key to accept connections without a key.")
+			help.SetText(i18n.T("Key.OnlyMatching", i18n.T("Common.Options"), i18n.T("Connection.Title"), i18n.T("Key.Clear")))
 		} else {
-			help.SetText("The key is empty: " + scope + " will accept any connection, no matter what key is sent.")
+			help.SetText(i18n.T("Key.AcceptAll"))
 		}
 	}
 	if keyOverride != nil {
@@ -350,7 +369,7 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 	if enabledCheck != nil {
 		content.Add(enabledCheck)
 	}
-	content.Add(widget.NewForm(widget.NewFormItem("Shared Key", keyRow)))
+	content.Add(widget.NewForm(widget.NewFormItem(i18n.T("Key.Label"), keyRow)))
 	for _, object := range extra {
 		content.Add(object)
 	}
@@ -358,8 +377,8 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 
 	d := dialog.NewCustomConfirm(
 		title,
-		"Save",
-		"Cancel",
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -378,10 +397,10 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 				err = SaveSharedKeyForRelease(version, keyEntry.Text)
 			}
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save tracker shared key: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
-			dialog.ShowInformation(title, "Shared key saved. Restart Tracker to apply the change.", w)
+			dialog.ShowInformation(title, i18n.T("Key.Saved"), w)
 		},
 		w,
 	)
@@ -392,7 +411,7 @@ func showSharedKeyDialog(w fyne.Window, version string) {
 func installVersionFromZip(w fyne.Window) {
 	selectLocalZip(w, func(path string, err error) {
 		if err != nil {
-			dialog.ShowError(fmt.Errorf("file selection failed: %w", err), w)
+			shared.ShowError(i18n.Error("Common.SelectionFailed", err), w)
 			return
 		}
 		if path == "" {
@@ -403,8 +422,8 @@ func installVersionFromZip(w fyne.Window) {
 }
 
 func createInstallMenuBar(w fyne.Window) *fyne.Container {
-	fileMenu := shared.CreateMenuButton("Files", []*fyne.MenuItem{
-		fyne.NewMenuItem("Install Tracker version from ZIP", func() {
+	fileMenu := shared.CreateMenuButton(i18n.T("Common.Files"), []*fyne.MenuItem{
+		fyne.NewMenuItem(i18n.T("Tab.InstallFromZip", "Tracker"), func() {
 			installVersionFromZip(w)
 		}),
 	})
@@ -416,18 +435,18 @@ func createInstallMenuBar(w fyne.Window) *fyne.Container {
 func createMenuBar(w fyne.Window) *fyne.Container {
 	// Create the File menu button with popup
 	fileMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Open Tracker Installation Directory", func() {
+		fyne.NewMenuItem(i18n.T("Tab.OpenInstallDirectory", "Tracker"), func() {
 			if err := shared.OpenFileExplorer(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open installation directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Refresh Available Versions", func() {
+		fyne.NewMenuItem(i18n.T("Tab.RefreshVersions"), func() {
 			refreshAvailableVersions(w)
 		}),
-		fyne.NewMenuItem("Install Tracker version from ZIP", func() {
+		fyne.NewMenuItem(i18n.T("Tab.InstallFromZip", "Tracker"), func() {
 			installVersionFromZip(w)
 		}),
-		fyne.NewMenuItem("Save installed Tracker version as ZIP", func() {
+		fyne.NewMenuItem(i18n.T("Tab.SaveAsZip", "Tracker"), func() {
 			ZipCurrentSetup(w, installDir, getAllInstalledVersions, selectSaveZip)
 		}),
 		fyne.NewMenuItemSeparator(),
@@ -435,23 +454,23 @@ func createMenuBar(w fyne.Window) *fyne.Container {
 		// fyne.NewMenuItem("Remove All Tracker Versions", func() {
 		// 	removeAllVersions()
 		// }),
-		fyne.NewMenuItem("Uninstall Tracker", func() {
+		fyne.NewMenuItem(i18n.T("Tab.Uninstall", "Tracker"), func() {
 			uninstallAll()
 		}),
 	}
-	fileMenu := shared.CreateMenuButton("Files", fileMenuItems)
+	fileMenu := shared.CreateMenuButton(i18n.T("Common.Files"), fileMenuItems)
 
 	// Create the Processes menu button with popup
 	processMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Kill Already Running Process", func() {
+		fyne.NewMenuItem(i18n.T("Tab.KillProcess"), func() {
 			if err := killLockingProcess(); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to kill already running process: %w", err), w)
+				shared.ShowError(i18n.Error("Error.KillProcess", err), w)
 			} else {
-				dialog.ShowInformation("Success", "Successfully killed the already running process", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Port.ProcessStopped"), w)
 			}
 		}),
 	}
-	processMenu := shared.CreateMenuButton("Processes", processMenuItems)
+	processMenu := shared.CreateMenuButton(i18n.T("Common.Processes"), processMenuItems)
 
 	optionsMenu := createOptionsMenu(w)
 
@@ -471,18 +490,18 @@ func showPortNumberDialog(w fyne.Window) {
 	portEntry := widget.NewEntry()
 	portEntry.SetPlaceHolder("8096")
 	portEntry.SetText(GetPort())
-	portStatusLabel := widget.NewLabel("Selected port will apply to future installs. To change the port on an already installed version, use the Option menu for that version.")
+	portStatusLabel := widget.NewLabel(i18n.T("Port.FutureInstalls", i18n.T("Common.Options")))
 	portStatusLabel.Wrapping = fyne.TextWrapWord
 
 	content := container.NewVBox(
-		widget.NewForm(widget.NewFormItem("Port Number", portEntry)),
+		widget.NewForm(widget.NewFormItem(i18n.T("Port.Number"), portEntry)),
 		portStatusLabel,
 	)
 
 	d := dialog.NewCustomConfirm(
-		"Default Tracker Port",
-		"Save",
-		"Cancel",
+		i18n.T("Tab.DefaultPort"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -491,18 +510,18 @@ func showPortNumberDialog(w fyne.Window) {
 
 			newPort := strings.TrimSpace(portEntry.Text)
 			if newPort == "" {
-				dialog.ShowError(fmt.Errorf("port number is required"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			portNumber, err := strconv.Atoi(newPort)
 			if err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			if err := SaveProperty("TRACKER_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save tracker port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 		},
@@ -516,20 +535,20 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 	portEntry := widget.NewEntry()
 	portEntry.SetPlaceHolder("8096")
 	portEntry.SetText(GetPortForRelease(version))
-	portStatusLabel := widget.NewLabel(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+	portStatusLabel := widget.NewLabel(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	portEntry.OnChanged = func(_ string) {
-		portStatusLabel.SetText(fmt.Sprintf("Version %s will use port %s.", version, portEntry.Text))
+		portStatusLabel.SetText(i18n.T("Port.VersionWillUse", version, portEntry.Text))
 	}
 
 	content := container.NewVBox(
-		widget.NewForm(widget.NewFormItem("Port Number", portEntry)),
+		widget.NewForm(widget.NewFormItem(i18n.T("Port.Number"), portEntry)),
 		portStatusLabel,
 	)
 
 	d := dialog.NewCustomConfirm(
-		"Tracker Port Number",
-		"Save",
-		"Cancel",
+		i18n.T("Port.Title", "Tracker"),
+		i18n.T("Common.Save"),
+		i18n.T("Fyne.Cancel"),
 		content,
 		func(ok bool) {
 			if !ok {
@@ -538,22 +557,22 @@ func showPortNumberDialogForVersion(w fyne.Window, version string) {
 
 			newPort := strings.TrimSpace(portEntry.Text)
 			if newPort == "" {
-				dialog.ShowError(fmt.Errorf("port number is required"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			portNumber, err := strconv.Atoi(newPort)
 			if err != nil || portNumber < 1 || portNumber > 65535 {
-				dialog.ShowError(fmt.Errorf("port number must be an integer between 1 and 65535"), w)
+				shared.ShowError(i18n.Error("Port.Invalid"), w)
 				return
 			}
 
 			if err := SavePropertyForRelease(version, "TRACKER_PORT", newPort); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to save Tracker port: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Save", err), w)
 				return
 			}
 
-			dialog.ShowInformation("Tracker Port Updated", fmt.Sprintf("Tracker port for version %s set to %s. Restart Tracker for that version to apply the new port.", version, newPort), w)
+			dialog.ShowInformation(i18n.T("Port.Updated"), i18n.T("Port.UpdatedText", "Tracker "+version, newPort), w)
 		},
 		w,
 	)
@@ -565,7 +584,7 @@ func refreshAvailableVersions(w fyne.Window) {
 		releases, err := fetchReleases()
 		fyne.Do(func() {
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("failed to refresh available versions: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Refresh", err), w)
 				return
 			}
 			allReleases = releases
@@ -675,7 +694,7 @@ func ShowDownloadables() {
 	if len(allReleases) == 0 {
 		if downloadContainer != nil {
 			downloadContainer.Objects = []fyne.CanvasObject{
-				widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+				widget.NewLabel(i18n.T("Tab.NotConnected")),
 			}
 			downloadContainer.Refresh()
 		}
@@ -734,7 +753,7 @@ func resetToExplainMode() {
 	}
 
 	// Now show the uninstalled explanation and Install button
-	shared.ShowUninstalledTabContent(versionContainer, "asset/tracker.md", func(usePrerelease bool) { InstallDefault(fyne.CurrentApp().Driver().AllWindows()[0], usePrerelease) }, nil)
+	shared.ShowUninstalledTabContent(versionContainer, i18n.T("Assets.Tracker"), func(usePrerelease bool) { InstallDefault(fyne.CurrentApp().Driver().AllWindows()[0], usePrerelease) }, nil)
 	// Ensure the version container is visible after switching to explanation mode
 	versionContainer.Show()
 	versionContainer.Refresh()

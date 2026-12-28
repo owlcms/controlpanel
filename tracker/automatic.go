@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -215,7 +216,7 @@ func StartLatestForOwlcms() (*LocalConnection, error) {
 					urlLink.Hide()
 					appDirLink.Hide()
 					tailLogLink.Hide()
-					statusLabel.SetText(fmt.Sprintf("Tracker %s stopped", config.Version))
+					statusLabel.SetText(i18n.T("Program.Stopped", "Tracker "+config.Version))
 					setTrackerTabMode(mainWindow)
 				})
 			}()

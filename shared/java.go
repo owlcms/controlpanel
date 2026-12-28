@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func CheckAndInstallJava(requiredVersion string, statusLabel *widget.Label, w fy
 	}
 
 	if err := javaCheck(statusLabel); err != nil {
-		dialog.ShowError(fmt.Errorf("check/install of Java runtime failed: %w", err), w)
+		ShowError(i18n.Error("Install.Failed", err), w)
 		return err
 	}
 	return nil

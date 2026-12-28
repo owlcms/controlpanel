@@ -1,6 +1,7 @@
 package owlcms
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"io"
@@ -33,13 +34,13 @@ func configureTailLogLink(version, appDir string) {
 	}
 
 	logPath := filepath.Join(appDir, "logs", "owlcms.log")
-	tailLogLink.SetText(fmt.Sprintf("Tail owlcms %s logs", version))
+	tailLogLink.SetText(i18n.T("Program.TailLogs", "OWLCMS "+version))
 	tailLogLink.SetURL(nil)
 	tailLogLink.OnTapped = func() {
 		if err := shared.TailLogFile(logPath); err != nil {
 			log.Printf("Failed to tail owlcms logs: %v", err)
 			if statusLabel != nil {
-				statusLabel.SetText("Failed to tail logs")
+				statusLabel.SetText(i18n.T("Program.TailLogsFailed", err))
 			}
 		}
 	}
@@ -347,8 +348,8 @@ func applyTrackerConnectionKeyToEnv(env []string, props *properties.Properties, 
 	}
 	plain, err := shared.DecryptSecret(value)
 	if err != nil {
-		warning := fmt.Sprintf("The Tracker shared key for version %s must be re-entered (Options > Tracker Connection): %v", version, err)
-		log.Print(warning)
+		log.Printf("The Tracker shared key for version %s must be re-entered: %v", version, err)
+		warning := i18n.T("Key.MustReenter", version, i18n.T("Common.Options"), i18n.T("Connection.Title"))
 		return env, warning
 	}
 	return setEnvValue(env, trackerConnectionKeyEnv, plain), ""
@@ -718,7 +719,7 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 		params.Env = setEnvValue(params.Env, loadJSONEnv, loadJSON)
 	}
 	if params.TrackerKeyWarning != "" && !automatic {
-		dialog.ShowInformation("Tracker Shared Key", params.TrackerKeyWarning, mainWindow)
+		dialog.ShowInformation(i18n.T("Key.Title"), params.TrackerKeyWarning, mainWindow)
 	}
 	start := func() {
 		if !automatic && !builtin {
@@ -739,7 +740,7 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 					warning := builtinTrackerWarning(version, err)
 					log.Print(warning)
 					fyne.Do(func() {
-						dialog.ShowInformation("Built-in Tracker", warning, mainWindow)
+						dialog.ShowInformation(i18n.T("Builtin.Title"), warning, mainWindow)
 					})
 				} else {
 					applyBuiltinTracker(params, builtinConnection)
@@ -755,7 +756,7 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 				})
 				return
 			}
-			status("Starting the latest installed Tracker...")
+			status(i18n.T("Builtin.StartingLatest"))
 			connection, err := tracker.StartLatestForOwlcms()
 			fyne.Do(func() {
 				launchButton.Enable()
@@ -763,7 +764,7 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 					go stopTrackers(params)
 					releaseJavaLock()
 					goBackToMainScreen()
-					dialog.ShowError(fmt.Errorf("automatic Tracker launch: %w", err), mainWindow)
+					shared.ShowError(i18n.Error("Program.StartError", "Tracker", err), mainWindow)
 					return
 				}
 				applyAutomaticTrackerConnection(params, connection)
@@ -802,7 +803,7 @@ func stopTrackers(params *owlcmsLaunchParams) {
 		if err := StopBuiltinTracker(); err != nil {
 			log.Printf("Failed to stop the built-in tracker: %v", err)
 			fyne.Do(func() {
-				dialog.ShowError(fmt.Errorf("failed to stop the built-in tracker after OWLCMS stopped: %w", err), mainWindow)
+				shared.ShowError(i18n.Error("Program.StopFailed", i18n.T("Builtin.Title"), err), mainWindow)
 			})
 		}
 	}
@@ -812,7 +813,7 @@ func stopTrackers(params *owlcmsLaunchParams) {
 	if err := params.AutoTracker.Stop(); err != nil {
 		log.Printf("Failed to stop automatically launched Tracker: %v", err)
 		fyne.Do(func() {
-			dialog.ShowError(fmt.Errorf("failed to stop Tracker after OWLCMS stopped: %w", err), mainWindow)
+			shared.ShowError(i18n.Error("Program.StopFailed", "Tracker", err), mainWindow)
 		})
 	}
 }
@@ -833,14 +834,14 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 	const restartDelay = 1 * time.Second
 	targetPort := params.TargetPort
 
-	statusLabel.SetText(fmt.Sprintf("Starting OWLCMS %s...", version))
+	statusLabel.SetText(i18n.T("Program.Starting", "OWLCMS "+version))
 	statusLabel.Refresh()
 	statusLabel.Show()
 
 	originalDir, err := os.Getwd()
 	if err != nil {
 		go stopTrackers(params)
-		dialog.ShowError(fmt.Errorf("getting current directory: %w", err), mainWindow)
+		shared.ShowError(i18n.Error("Error.OpenDirectory", err), mainWindow)
 		goBackToMainScreen()
 		return
 	}
@@ -848,7 +849,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 	if err := os.Chdir(params.VersionDir); err != nil {
 		go stopTrackers(params)
 		launchButton.Show()
-		dialog.ShowError(fmt.Errorf("changing to version directory: %w", err), mainWindow)
+		shared.ShowError(i18n.Error("Error.OpenDirectory", err), mainWindow)
 		return
 	}
 	defer os.Chdir(originalDir)
@@ -874,7 +875,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 		log.Printf("Starting OWLCMS %s with command: %v\n", version, cmd.Args)
 		if err := cmd.Start(); err != nil {
 			go stopTrackers(params)
-			statusLabel.SetText(fmt.Sprintf("Failed to start OWLCMS %s", version))
+			statusLabel.SetText(i18n.T("Program.StartFailed", "OWLCMS "+version))
 			releaseJavaLock()
 			launchButton.Show()
 			goBackToMainScreen()
@@ -886,9 +887,9 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 		activeRuntime = recordOwlcmsStart(javaPID, version, targetPort, false, token)
 
 		log.Printf("Launching OWLCMS %s (PID: %d), waiting for port %s...\n", version, javaPID, targetPort)
-		statusLabel.SetText(fmt.Sprintf("Starting OWLCMS %s (PID: %d), waiting for port %s.\nFull startup can take up to 30 seconds.", version, javaPID, targetPort))
+		statusLabel.SetText(i18n.T("Program.StartingWait", "OWLCMS "+version, javaPID, targetPort, 30))
 		currentProcess = cmd
-		stopBtn.SetText(fmt.Sprintf("Stop OWLCMS %s", version))
+		stopBtn.SetText(i18n.T("Program.StopVersion", "OWLCMS "+version))
 		stopBtn.Enable()
 		stopBtn.Show()
 		stopContainer.Show()
@@ -897,7 +898,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 		setOwlcmsTabModeRunning()
 
 		appDir := filepath.Join(installDir, version)
-		appDirLink.SetText(fmt.Sprintf("Open OWLCMS %s directory", version))
+		appDirLink.SetText(i18n.T("Program.OpenDirectory", "OWLCMS "+version))
 		appDirLink.SetURL(nil)
 		appDirLink.OnTapped = func() {
 			shared.OpenFileExplorer(appDir)
@@ -923,11 +924,11 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 				if params.startedTracker() && shared.IsProcessRunning(pid) {
 					log.Printf("OWLCMS %d did not become ready; waiting for it to exit before stopping Tracker: %v", pid, err)
 					fyne.Do(func() {
-						statusLabel.SetText(fmt.Sprintf("OWLCMS %d did not become ready; it is still running", pid))
+						statusLabel.SetText(i18n.T("Program.NotReady", "OWLCMS", pid))
 					})
 					<-done
 					stopTrackers(params)
-					restoreOwlcmsStoppedUI(stopBtn, launchButton, fmt.Sprintf("OWLCMS %s stopped", version))
+					restoreOwlcmsStoppedUI(stopBtn, launchButton, i18n.T("Program.Stopped", "OWLCMS "+version))
 					return
 				}
 				if !shared.IsProcessRunning(pid) {
@@ -935,7 +936,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 				}
 				if killedByUs || stopInProgress.Load() {
 					log.Printf("OWLCMS process %d stopped before readiness during intentional stop: %v", pid, err)
-					restoreOwlcmsStoppedUI(stopBtn, launchButton, fmt.Sprintf("OWLCMS %s (PID: %d) was stopped before becoming ready", version, pid))
+					restoreOwlcmsStoppedUI(stopBtn, launchButton, i18n.T("Program.StoppedBeforeReady", "OWLCMS "+version, pid))
 					return
 				}
 
@@ -943,7 +944,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 				currentProcess = nil
 				clearRuntimeState()
 				fyne.Do(func() {
-					statusLabel.SetText(fmt.Sprintf("OWLCMS process %d failed to start properly", pid))
+					statusLabel.SetText(i18n.T("Program.StartedBadly", "OWLCMS", pid))
 					stopBtn.Hide()
 					stopContainer.Hide()
 					launchButton.Show()
@@ -957,13 +958,13 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 			log.Printf("OWLCMS process %d is ready (port %s responding)\n", pid, targetPort)
 			url := fmt.Sprintf("http://localhost:%s", targetPort)
 			fyne.Do(func() {
-				statusLabel.SetText(fmt.Sprintf("OWLCMS running (PID: %d) on port %s", pid, targetPort))
+				statusLabel.SetText(i18n.T("Program.Running", "OWLCMS", pid, targetPort))
 				urlLink.SetURLFromString(url)
-				urlLink.SetText("Open OWLCMS in a browser")
+				urlLink.SetText(i18n.T("Program.OpenInBrowser", "OWLCMS"))
 				urlLink.Show()
 
 				appDir := filepath.Join(installDir, version)
-				appDirLink.SetText(fmt.Sprintf("Open OWLCMS %s directory", version))
+				appDirLink.SetText(i18n.T("Program.OpenDirectory", "OWLCMS "+version))
 				appDirLink.SetURL(nil)
 				appDirLink.OnTapped = func() {
 					shared.OpenFileExplorer(appDir)
@@ -1008,7 +1009,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 						tailLogLink.Hide()
 					}
 				})
-				showStartupLogArea("Restarting OWLCMS")
+				showStartupLogArea(i18n.T("Owlcms.Restarting"))
 				setStartupLogText("")
 				time.Sleep(restartDelay)
 				fyne.Do(func() {
@@ -1020,13 +1021,13 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 			exitMessage := ""
 			if killedByUs {
 				log.Printf("OWLCMS %s (PID: %d) was stopped by user\n", version, pid)
-				exitMessage = fmt.Sprintf("OWLCMS %s (PID: %d) was stopped by user", version, pid)
+				exitMessage = i18n.T("Program.StoppedByUser", "OWLCMS "+version, pid)
 			} else if err != nil {
 				log.Printf("OWLCMS %s (PID: %d) terminated with error: %v\n", version, pid, err)
-				exitMessage = fmt.Sprintf("OWLCMS %s (PID: %d) terminated with error", version, pid)
+				exitMessage = i18n.T("Program.TerminatedWithError", "OWLCMS "+version, pid)
 			} else {
 				log.Printf("OWLCMS %s (PID: %d) exited normally\n", version, pid)
-				exitMessage = fmt.Sprintf("OWLCMS %s (PID: %d) exited normally", version, pid)
+				exitMessage = i18n.T("Program.ExitedNormally", "OWLCMS "+version, pid)
 			}
 
 			currentProcess = nil
@@ -1076,7 +1077,7 @@ func showStartupLogArea(headerText string) {
 	fyne.Do(func() {
 		if startupLogText == nil {
 			startupLogText = widget.NewMultiLineEntry()
-			startupLogText.SetPlaceHolder("Waiting for startup log...")
+			startupLogText.SetPlaceHolder(i18n.T("StartupLog.Waiting"))
 			startupLogText.Wrapping = fyne.TextWrapWord
 			startupLogText.OnChanged = func(s string) {
 				// Keep it non-editable while remaining visually enabled.
@@ -1092,7 +1093,7 @@ func showStartupLogArea(headerText string) {
 		}
 
 		if startupLogContainer == nil {
-			startupLogHeader = widget.NewLabel("Startup Progress:")
+			startupLogHeader = widget.NewLabel(i18n.T("StartupLog.Title"))
 
 			// Use a Border layout so the text area expands to fill remaining space.
 			// VBox would size children to MinSize and leave unused space below.
@@ -1106,7 +1107,7 @@ func showStartupLogArea(headerText string) {
 
 		if startupLogHeader != nil {
 			if headerText == "" {
-				headerText = "Startup Progress"
+				headerText = i18n.T("StartupLog.Title")
 			}
 			startupLogHeader.SetText(headerText)
 			startupLogHeader.Refresh()
@@ -1210,12 +1211,8 @@ func monitorStartupLog(appDir, version string) {
 	if !owlcmsSupportsStartupLog(version) {
 		// Older OWLCMS versions don't generate logs/startup.log; don't poll for it.
 		// Keep UI consistent: show an informational startup area while we wait for port readiness.
-		showStartupLogArea("Startup Progress")
-		setStartupLogText(fmt.Sprintf(
-			"OWLCMS %s does not generate logs/startup.log.\nWaiting for OWLCMS to respond on port %s...\n",
-			version,
-			GetPort(),
-		))
+		showStartupLogArea(i18n.T("StartupLog.Title"))
+		setStartupLogText(i18n.T("StartupLog.NotGenerated", "OWLCMS "+version, GetPort()) + "\n")
 		return
 	}
 
@@ -1223,8 +1220,8 @@ func monitorStartupLog(appDir, version string) {
 	log.Printf("Monitoring for startup.log at: %s\n", startupLogPath)
 
 	// Show the startup log area immediately
-	showStartupLogArea("Startup Progress")
-	setStartupLogText("Waiting for startup.log...\n")
+	showStartupLogArea(i18n.T("StartupLog.Title"))
+	setStartupLogText(i18n.T("StartupLog.Waiting") + "\n")
 
 	// For testing: simulate dummy data
 	// Toggle this to true only when doing UI-only testing.
@@ -1270,7 +1267,7 @@ func monitorStartupLog(appDir, version string) {
 	}
 
 	log.Printf("startup.log not found after monitoring period\n")
-	setStartupLogText("startup.log not found after monitoring period\n")
+	setStartupLogText(i18n.T("StartupLog.NotFound") + "\n")
 }
 
 func tailStartupLog(logPath string) {
@@ -1342,8 +1339,8 @@ func tailStartupLog(logPath string) {
 	if !foundReady && !startupReadyReported.Load() {
 		logsDir := filepath.Dir(logPath)
 		fyne.Do(func() {
-			dialog.ShowCustomConfirm("OWLCMS Startup Issue", "Open Logs Folder", "Close",
-				widget.NewLabel("OWLCMS did not report ready status within 60 seconds.\nPlease check the logs and send them to owlcms@jflamy.dev if the issue persists."),
+			dialog.ShowCustomConfirm(i18n.T("StartupLog.IssueTitle", "OWLCMS"), i18n.T("StartupLog.OpenFolder"), i18n.T("Common.Close"),
+				widget.NewLabel(i18n.T("StartupLog.IssueText", "OWLCMS")),
 				func(ok bool) {
 					if ok {
 						shared.OpenFileExplorer(logsDir)

@@ -1,6 +1,7 @@
 package firmata
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -32,13 +33,13 @@ func configureTailLogLink(version, appDir string) {
 	}
 
 	logPath := filepath.Join(appDir, "logs", "owlcms-firmata.log")
-	tailLogLink.SetText(fmt.Sprintf("Tail owlcms-firmata %s logs", version))
+	tailLogLink.SetText(i18n.T("Program.TailLogs", "Firmata "+version))
 	tailLogLink.SetURL(nil)
 	tailLogLink.OnTapped = func() {
 		if err := shared.TailLogFile(logPath); err != nil {
 			log.Printf("Failed to tail owlcms-firmata logs: %v", err)
 			if statusLabel != nil {
-				statusLabel.SetText("Failed to tail logs")
+				statusLabel.SetText(i18n.T("Program.TailLogsFailed", err))
 			}
 		}
 	}
@@ -138,14 +139,14 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 
 	// Check if port is already in use
 	if err := checkPort(targetPort); err == nil {
-		statusLabel.SetText(fmt.Sprintf("Another program is running on port %s", targetPort))
+		statusLabel.SetText(i18n.T("Port.OtherProgram", targetPort))
 		statusLabel.Refresh()
 		goBackToMainScreen()
 		log.Printf("Another program is running on port %s", targetPort)
 		return fmt.Errorf("another program is running on port %s", targetPort)
 	}
 
-	statusLabel.SetText(fmt.Sprintf("Starting owlcms-firmata %s...", version))
+	statusLabel.SetText(i18n.T("Program.Starting", "Firmata "+version))
 	statusLabel.Refresh()
 	statusLabel.Show() // Show the status label when starting Java
 	// Store current directory to restore it later
@@ -177,7 +178,7 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 	defer os.Chdir(originalDir)
 
 	if !EnsureEnvWithDialog(mainWindow) {
-		statusLabel.SetText("Failed to initialize env.properties")
+		statusLabel.SetText(i18n.T("Error.Load", err))
 		launchButton.Show()
 		goBackToMainScreen()
 		return fmt.Errorf("failed to initialize env.properties")
@@ -188,14 +189,14 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 	// find the java runtime binary
 	localJava, err := javacheck.FindLocalJavaForVersion(temurinVersion)
 	if err != nil {
-		statusLabel.SetText(fmt.Sprintf("Failed to find local Java: %v", err))
+		statusLabel.SetText(i18n.T("Program.StartError", "Firmata", err))
 		launchButton.Show()
 		goBackToMainScreen()
 		return fmt.Errorf("failed to find local Java: %w", err)
 	}
 
 	if err := LoadEnvironmentForRelease(version); err != nil {
-		statusLabel.SetText(fmt.Sprintf("Failed to initialize environment: %v", err))
+		statusLabel.SetText(i18n.T("Error.Load", err))
 		launchButton.Show()
 		goBackToMainScreen()
 		releaseJavaLock()
@@ -248,7 +249,7 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 
 	log.Printf("Starting owlcms-firmata %s with command: %v\n", version, cmd.Args)
 	if err := cmd.Start(); err != nil {
-		statusLabel.SetText(fmt.Sprintf("Failed to start owlcms-firmata %s", version))
+		statusLabel.SetText(i18n.T("Program.StartFailed", "Firmata "+version))
 		releaseJavaLock()
 		launchButton.Show() // Show launch button again if start fails
 		goBackToMainScreen()
@@ -265,9 +266,9 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 	}
 
 	log.Printf("Launching owlcms-firmata %s (PID: %d), waiting for port %s...\n", version, javaPID, targetPort)
-	statusLabel.SetText(fmt.Sprintf("Starting owlcms-firmata %s (PID: %d), waiting for port %s.\nFull startup can take up to 30 seconds.", version, javaPID, targetPort))
+	statusLabel.SetText(i18n.T("Program.StartingWait", "Firmata "+version, javaPID, targetPort, 30))
 	currentProcess = cmd
-	stopButton.SetText(fmt.Sprintf("Stop owlcms-firmata %s", version))
+	stopButton.SetText(i18n.T("Program.StopVersion", "Firmata "+version))
 	stopButton.Show()
 	stopContainer.Show()
 	downloadContainer.Hide()
@@ -275,7 +276,7 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 	setFirmataTabModeRunning()
 
 	appDir := filepath.Join(installDir, version)
-	appDirLink.SetText(fmt.Sprintf("Open owlcms-firmata %s directory", version))
+	appDirLink.SetText(i18n.T("Program.OpenDirectory", "Firmata "+version))
 	appDirLink.SetURL(nil)
 	appDirLink.OnTapped = func() {
 		shared.OpenFileExplorer(appDir)
@@ -300,7 +301,7 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 			log.Printf("owlcms-firmata process %d failed to start properly: %v\n", javaPID, err)
 			currentProcess = nil
 			fyne.Do(func() {
-				statusLabel.SetText(fmt.Sprintf("owlcms-firmata process %d failed to start properly", javaPID))
+				statusLabel.SetText(i18n.T("Program.StartedBadly", "Firmata", javaPID))
 				stopButton.Hide()
 				stopContainer.Hide()
 				launchButton.Show()
@@ -315,16 +316,16 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 		log.Printf("owlcms-firmata process %d is ready (port %s responding)\n", javaPID, targetPort)
 		appDir := filepath.Join(installDir, version)
 		fyne.Do(func() {
-			statusLabel.SetText(fmt.Sprintf("owlcms-firmata running (PID: %d) on port %s", javaPID, targetPort))
+			statusLabel.SetText(i18n.T("Program.Running", "Firmata", javaPID, targetPort))
 			url := fmt.Sprintf("http://localhost:%s", targetPort)
 			urlLink.SetURLFromString(url)
-			urlLink.SetText("Open owlcms-firmata in a browser")
+			urlLink.SetText(i18n.T("Program.OpenInBrowser", "Firmata"))
 			urlLink.Show()
 
 			// Close the startup log area now that firmata is ready
 			hideStartupLogArea()
 
-			appDirLink.SetText(fmt.Sprintf("Open owlcms-firmata %s directory", version))
+			appDirLink.SetText(i18n.T("Program.OpenDirectory", "Firmata "+version))
 			appDirLink.SetURL(nil)
 			appDirLink.OnTapped = func() {
 				shared.OpenFileExplorer(appDir)
@@ -341,14 +342,14 @@ func launchFirmata(version string, launchButton *widget.Button) error {
 		if killedByUs {
 			// If we killed it, just report normal termination
 			log.Printf("owlcms-firmata %s (PID: %d) was stopped by user\n", version, pid)
-			exitMessage = fmt.Sprintf("owlcms-firmata %s (PID: %d) was stopped by user", version, pid)
+			exitMessage = i18n.T("Program.StoppedByUser", "Firmata "+version, pid)
 		} else if err != nil {
 			// Only report error if it wasn't killed by us
 			log.Printf("owlcms-firmata %s (PID: %d) terminated with error: %v\n", version, pid, err)
-			exitMessage = fmt.Sprintf("owlcms-firmata %s (PID: %d) terminated with error", version, pid)
+			exitMessage = i18n.T("Program.TerminatedWithError", "Firmata "+version, pid)
 		} else {
 			log.Printf("owlcms-firmata %s (PID: %d) exited normally\n", version, pid)
-			exitMessage = fmt.Sprintf("owlcms-firmata %s (PID: %d) exited normally", version, pid)
+			exitMessage = i18n.T("Program.ExitedNormally", "Firmata "+version, pid)
 		}
 
 		currentProcess = nil
@@ -392,7 +393,7 @@ func showStartupLogArea() {
 
 	if startupLogText == nil {
 		startupLogText = widget.NewMultiLineEntry()
-		startupLogText.SetPlaceHolder("Waiting for startup log...")
+		startupLogText.SetPlaceHolder(i18n.T("StartupLog.Waiting"))
 		startupLogText.Wrapping = fyne.TextWrapWord
 		startupLogText.OnChanged = func(s string) {
 			// Keep it non-editable while remaining visually enabled.
@@ -412,7 +413,7 @@ func showStartupLogArea() {
 		// VBox would size children to MinSize and leave unused space below.
 		header := container.NewVBox(
 			widget.NewSeparator(),
-			widget.NewLabel("Startup Log:"),
+			widget.NewLabel(i18n.T("StartupLog.Title")),
 		)
 		scroller := container.NewScroll(startupLogText)
 		startupLogContainer = container.NewBorder(header, nil, nil, nil, scroller)
@@ -498,11 +499,7 @@ func firmataSupportsStartupLog(version string) bool {
 func monitorStartupLog(appDir, version string) {
 	if !firmataSupportsStartupLog(version) {
 		// Older firmata versions don't generate logs/startup.log
-		message := fmt.Sprintf(
-			"owlcms-firmata %s does not generate logs/startup.log.\nWaiting for owlcms-firmata to respond on port %s...\n",
-			version,
-			GetPort(),
-		)
+		message := i18n.T("StartupLog.NotGenerated", "Firmata "+version, GetPort()) + "\n"
 		fyne.Do(func() {
 			showStartupLogArea()
 			setStartupLogText(message)
@@ -516,7 +513,7 @@ func monitorStartupLog(appDir, version string) {
 	// Show the startup log area immediately; wait so the tail sees the new stop channel.
 	fyne.DoAndWait(func() {
 		showStartupLogArea()
-		setStartupLogText("Waiting for startup.log...\n")
+		setStartupLogText(i18n.T("StartupLog.Waiting") + "\n")
 	})
 
 	// Real file monitoring
@@ -533,7 +530,7 @@ func monitorStartupLog(appDir, version string) {
 
 	log.Printf("startup.log not found after monitoring period\n")
 	fyne.Do(func() {
-		setStartupLogText("startup.log not found after monitoring period\n")
+		setStartupLogText(i18n.T("StartupLog.NotFound") + "\n")
 	})
 }
 
@@ -607,8 +604,8 @@ func tailStartupLog(logPath string) {
 	if !foundReady {
 		logsDir := filepath.Dir(logPath)
 		fyne.Do(func() {
-			dialog.ShowCustomConfirm("owlcms-firmata Startup Issue", "Open Logs Folder", "Close",
-				widget.NewLabel("owlcms-firmata did not report ready status within 60 seconds.\nPlease check the logs and send them to owlcms@jflamy.dev if the issue persists."),
+			dialog.ShowCustomConfirm(i18n.T("StartupLog.IssueTitle", "Firmata"), i18n.T("StartupLog.OpenFolder"), i18n.T("Common.Close"),
+				widget.NewLabel(i18n.T("StartupLog.IssueText", "Firmata")),
 				func(ok bool) {
 					if ok {
 						shared.OpenFileExplorer(logsDir)

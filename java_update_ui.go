@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"errors"
-	"fmt"
 	"sync"
 
 	"controlpanel/shared"
@@ -17,8 +17,8 @@ func runJavaUpdateFromMenu(w fyne.Window) {
 }
 
 func runJavaUpdateDialog(w fyne.Window, after func(), forceLatest bool) {
-	content, show := shared.NewStageProgress("Checking the latest Java release...")
-	progressDialog := dialog.NewCustom("Updating Java", "Cancel", content, w)
+	content, show := shared.NewStageProgress(i18n.T("Java.CheckingRelease"))
+	progressDialog := dialog.NewCustom(i18n.T("Java.Updating"), i18n.T("Fyne.Cancel"), content, w)
 	cancel := make(chan bool)
 	var cancelOnce sync.Once
 	progressDialog.SetOnClosed(func() {
@@ -57,13 +57,13 @@ func runJavaUpdateDialog(w fyne.Window, after func(), forceLatest bool) {
 			case errors.Is(err, context.Canceled):
 				return
 			case err != nil:
-				dialog.ShowError(fmt.Errorf("Java update was not installed: %w", err), w)
+				shared.ShowError(i18n.Error("Java.NotUpdated", err), w)
 			case result != nil && result.Updated:
-				dialog.ShowInformation("Java Updated",
-					fmt.Sprintf("Java was updated from %s to %s.", displayJavaVersion(result.Previous), result.Current), w)
+				dialog.ShowInformation(i18n.T("Java.Updated"),
+					i18n.T("Java.UpdatedText", displayJavaVersion(result.Previous), result.Current), w)
 			case result != nil && forceLatest:
-				dialog.ShowInformation("Java Up to Date",
-					fmt.Sprintf("Java %s is already the latest available Java 25 release.", result.Current), w)
+				dialog.ShowInformation(i18n.T("Java.UpToDate"),
+					i18n.T("Java.UpToDateText", result.Current), w)
 			}
 		})
 	}()
@@ -71,7 +71,7 @@ func runJavaUpdateDialog(w fyne.Window, after func(), forceLatest bool) {
 
 func displayJavaVersion(version string) string {
 	if version == "" {
-		return "not installed"
+		return i18n.T("Java.NotInstalled")
 	}
 	return version
 }

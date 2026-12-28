@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"errors"
-	"fmt"
 	"sync"
 
 	"controlpanel/cameras"
@@ -39,27 +39,25 @@ func startRuntimeGate(w fyne.Window, initialWindowSize fyne.Size, start func()) 
 	}
 
 	w.Resize(initialWindowSize)
-	w.SetContent(container.NewCenter(widget.NewLabel("Checking required runtimes...")))
+	w.SetContent(container.NewCenter(widget.NewLabel(i18n.T("Runtime.Checking"))))
 	w.Show()
 
-	message := fmt.Sprintf(
-		"The installed modules require %s.\n\nDownload and install now? You may cancel or skip this step.",
-		missing.Describe())
-	confirm := dialog.NewConfirm("Runtime Update", message, func(install bool) {
+	message := i18n.T("Runtime.Required", missing.Describe())
+	confirm := dialog.NewConfirm(i18n.T("Runtime.UpdateTitle"), message, func(install bool) {
 		if !install {
 			start()
 			return
 		}
 		runRuntimeInstallDialog(w, missing, start)
 	}, w)
-	confirm.SetConfirmText("Install")
-	confirm.SetDismissText("Skip")
+	confirm.SetConfirmText(i18n.T("Common.Install"))
+	confirm.SetDismissText(i18n.T("Common.Skip"))
 	confirm.Show()
 }
 
 func runRuntimeInstallDialog(w fyne.Window, missing shared.Runtimes, after func()) {
-	content, show := shared.NewStageProgress("Checking the latest releases...")
-	progressDialog := dialog.NewCustom("Installing Runtimes", "Cancel", content, w)
+	content, show := shared.NewStageProgress(i18n.T("Runtime.CheckingReleases"))
+	progressDialog := dialog.NewCustom(i18n.T("Runtime.Installing"), i18n.T("Fyne.Cancel"), content, w)
 	cancel := make(chan bool)
 	var cancelOnce sync.Once
 	var afterOnce sync.Once
@@ -78,7 +76,7 @@ func runRuntimeInstallDialog(w fyne.Window, missing shared.Runtimes, after func(
 			progressDialog.Hide()
 			afterOnce.Do(after)
 			if err != nil && !errors.Is(err, context.Canceled) {
-				dialog.ShowError(err, w)
+				shared.ShowError(i18n.Error("Runtime.InstallFailed", err), w)
 			}
 		})
 	}()

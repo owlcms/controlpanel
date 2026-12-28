@@ -19,6 +19,7 @@ import (
 	"controlpanel/owlcms"
 	"controlpanel/owlcms/javacheck"
 	"controlpanel/shared"
+	"controlpanel/shared/i18n"
 	"controlpanel/tracker"
 	"controlpanel/video"
 
@@ -189,6 +190,9 @@ func main() {
 	}
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds | log.Llongfile)
 	log.Printf("Starting OWLCMS Control Panel %s", shared.GetLauncherVersion())
+	if err := applySavedLanguage(controlPanelDir); err != nil {
+		log.Printf("Failed to read the saved language: %v", err)
+	}
 
 	if replFound {
 		if err := runCommandLine(replInvocation); err != nil {
@@ -250,6 +254,9 @@ func runGUI() (err error) {
 	configureProcessDPIAwareness()
 
 	shared.NormalizeLocaleEnvironment()
+	if err := i18n.TranslateFyne(); err != nil {
+		log.Printf("Failed to translate the texts of Fyne: %v", err)
+	}
 
 	appID, windowTitle := getInstanceIdentity()
 	a := app.NewWithID(appID)
@@ -267,7 +274,9 @@ func runGUI() (err error) {
 	return nil
 }
 
-func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size) {
+// createWindowContent creates the menus and the tabs. It is called again to show them in another language; the tabs
+// keep the display of the programs that are running.
+func createWindowContent(w fyne.Window, a fyne.App) (*fyne.MainMenu, *container.AppTabs) {
 	// Create tab contents - owlcms.CreateTab handles its own initialization
 	owlcmsTabContent := owlcms.CreateTab(w, a)
 	trackerTabContent := tracker.CreateTab(w)
@@ -275,13 +284,13 @@ func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size)
 	videoTabContent := video.CreateTab(w)
 	owlcmsTab := container.NewTabItem("OWLCMS", owlcmsTabContent)
 	trackerTab := container.NewTabItem("Tracker", trackerTabContent)
-	firmataTab := container.NewTabItem("Arduino Devices", firmataTabContent)
-	videoTab := container.NewTabItem("Video", videoTabContent)
+	firmataTab := container.NewTabItem(i18n.T("Module.Devices"), firmataTabContent)
+	videoTab := container.NewTabItem(i18n.T("Module.Video"), videoTabContent)
 	mainContent := container.NewAppTabs()
 
 	// Refresh tracker version list when its tab is selected (to update OWLCMS version warning)
 	mainContent.OnSelected = func(tab *container.TabItem) {
-		if tab.Text == "Tracker" {
+		if tab == trackerTab {
 			tracker.OnTabSelected()
 		}
 	}
@@ -293,6 +302,8 @@ func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size)
 		video:   hasInstalledVersions(video.GetInstallDir()),
 	})
 	var modulesMenu *fyne.Menu
+	// whether the module of each item of the menu is shown
+	moduleItems := map[*fyne.MenuItem]*bool{}
 	refreshTabs := func() {
 		visible := make([]*container.TabItem, 0, 4)
 		if selection.owlcms {
@@ -314,53 +325,60 @@ func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size)
 		mainContent.SetItems(visible)
 		mainContent.Select(visible[0])
 		for _, item := range modulesMenu.Items {
-			switch item.Label {
-			case "OWLCMS":
-				item.Checked = selection.owlcms
-			case "Tracker":
-				item.Checked = selection.tracker
-			case "Arduino Devices":
-				item.Checked = selection.firmata
-			case "Video":
-				item.Checked = selection.video
-			}
+			item.Checked = *moduleItems[item]
 		}
 		modulesMenu.Refresh()
 	}
 	newModuleItem := func(label string, selected *bool) *fyne.MenuItem {
-		return fyne.NewMenuItem(label, func() {
+		item := fyne.NewMenuItem(label, func() {
 			*selected = !*selected
 			refreshTabs()
 			saveModuleVisibility(a.Preferences(), selection)
 		})
+		moduleItems[item] = selected
+		return item
 	}
-	modulesMenu = fyne.NewMenu("Modules",
+	modulesMenu = fyne.NewMenu(i18n.T("Menu.Modules"),
 		newModuleItem("OWLCMS", &selection.owlcms),
 		newModuleItem("Tracker", &selection.tracker),
-		newModuleItem("Arduino Devices", &selection.firmata),
-		newModuleItem("Video", &selection.video),
+		newModuleItem(i18n.T("Module.Devices"), &selection.firmata),
+		newModuleItem(i18n.T("Module.Video"), &selection.video),
 	)
 	refreshTabs()
+
+	mainMenu := setupMenus(w, modulesMenu, func() {
+		selected := mainContent.SelectedIndex()
+		menu, tabs := createWindowContent(w, a)
+		tabs.SelectIndex(selected)
+		w.SetContent(withInWindowMainMenu(menu, tabs))
+	})
+	return mainMenu, mainContent
+}
+
+// withInWindowMainMenu adds the menu to the content where it appears outside the window.
+func withInWindowMainMenu(mainMenu *fyne.MainMenu, content fyne.CanvasObject) fyne.CanvasObject {
+	if shared.GetGoos() != "darwin" {
+		return content
+	}
+	return container.NewBorder(createInWindowMainMenu(mainMenu), nil, nil, nil, content)
+}
+
+func startControlPanelUI(w fyne.Window, a fyne.App, initialWindowSize fyne.Size) {
+	// Setup menus before content so Fyne initializes the menu canvas before
+	// the first content layout pass.
+	mainMenu, mainContent := createWindowContent(w, a)
 
 	// Create dummy/loading content with the correct sizing to anchor window dimensions upfront
 	dummyBackground := canvas.NewRectangle(color.Transparent)
 	dummyBackground.SetMinSize(initialWindowSize)
-	dummyLabel := widget.NewLabelWithStyle("Loading OWLCMS modules...", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
+	dummyLabel := widget.NewLabelWithStyle(i18n.T("Common.PleaseWait"), fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
 	dummyContent := container.NewStack(dummyBackground, dummyLabel)
-
-	// Setup menus before content so Fyne initializes the menu canvas before
-	// the first content layout pass.
-	mainMenu := setupMenus(w, modulesMenu)
 
 	// Combine into a stack so that dummyContent is initially visible, layout doesn't break,
 	// and we avoid swapping the root content in a way that causes rendering failures.
 	mainContent.Hide()
 	rootContainer := container.NewStack(dummyContent, mainContent)
-	var rootContent fyne.CanvasObject = rootContainer
-	if shared.GetGoos() == "darwin" {
-		rootContent = container.NewBorder(createInWindowMainMenu(mainMenu), nil, nil, nil, rootContainer)
-	}
-	w.SetContent(rootContent)
+	w.SetContent(withInWindowMainMenu(mainMenu, rootContainer))
 
 	// Show installed modules popup
 	// Query the actual install directories from each package
@@ -490,7 +508,7 @@ func closableProgramNames() []string {
 		programs = append(programs, "Firmata")
 	}
 	if video.IsRunning() {
-		programs = append(programs, "Video")
+		programs = append(programs, i18n.T("Module.Video"))
 	}
 	return programs
 }
@@ -516,10 +534,8 @@ func joinProgramNames(programs []string) string {
 		return ""
 	case 1:
 		return programs[0]
-	case 2:
-		return programs[0] + " and " + programs[1]
 	default:
-		return strings.Join(programs[:len(programs)-1], ", ") + ", and " + programs[len(programs)-1]
+		return i18n.T("Common.And", strings.Join(programs[:len(programs)-1], ", "), programs[len(programs)-1])
 	}
 }
 
@@ -640,20 +656,20 @@ func requestExit(w fyne.Window) {
 
 	daemonPrograms := recoveredDaemonProgramNames()
 	closablePrograms := closableProgramNames()
-	message := "Exit the Control Panel?"
-	confirmText := "Exit"
+	message := i18n.T("Exit.Question")
+	confirmText := i18n.T("Exit.Exit")
 	if len(daemonPrograms) > 0 && len(closablePrograms) > 0 {
-		message = fmt.Sprintf("%s will continue running in the background. Closing the Control Panel will stop %s. Exiting may affect users.", joinProgramNames(daemonPrograms), joinProgramNames(closablePrograms))
-		confirmText = "Stop and Exit"
+		message = i18n.T("Exit.ContinueRunning", joinProgramNames(daemonPrograms)) + " " + i18n.T("Exit.WillStop", joinProgramNames(closablePrograms))
+		confirmText = i18n.T("Exit.StopAndExit")
 	} else if len(daemonPrograms) > 0 {
-		message = fmt.Sprintf("%s will continue running in the background.", joinProgramNames(daemonPrograms))
+		message = i18n.T("Exit.ContinueRunning", joinProgramNames(daemonPrograms))
 	} else if len(closablePrograms) > 0 {
-		message = fmt.Sprintf("Closing the Control Panel will stop %s. Exiting may affect users.", joinProgramNames(closablePrograms))
-		confirmText = "Stop and Exit"
+		message = i18n.T("Exit.WillStop", joinProgramNames(closablePrograms))
+		confirmText = i18n.T("Exit.StopAndExit")
 	}
 
 	confirmDialog := dialog.NewConfirm(
-		"Confirm Exit",
+		i18n.T("Exit.Title"),
 		message,
 		func(confirm bool) {
 			if !confirm {
@@ -676,68 +692,70 @@ func requestExit(w fyne.Window) {
 		w,
 	)
 	confirmDialog.SetConfirmText(confirmText)
-	confirmDialog.SetDismissText("Cancel")
+	confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
 	confirmDialog.Show()
 }
 
 // setupMenus sets up the application menu bar.
-func setupMenus(w fyne.Window, modulesMenu *fyne.Menu) *fyne.MainMenu {
-	// Use "Quit" on all platforms - Fyne checks for this exact label
-	// and won't add its own duplicate if it finds one.
+func setupMenus(w fyne.Window, modulesMenu *fyne.Menu, redraw func()) *fyne.MainMenu {
+	quitItem := fyne.NewMenuItem(i18n.T("Menu.Quit"), func() {
+		requestExit(w)
+	})
+	// Fyne adds its own item, which exits without confirmation, unless the last
+	// item is marked or has the label that Fyne uses in the language of the system.
+	quitItem.IsQuit = true
 	fileMenu := fyne.NewMenu(
-		"File",
-		fyne.NewMenuItem("Open Control Panel Installation Directory", func() {
+		i18n.T("Menu.File"),
+		fyne.NewMenuItem(i18n.T("Menu.OpenInstallDirectory"), func() {
 			controlPanelDir := shared.GetControlPanelInstallDir()
 			if err := shared.OpenFile(controlPanelDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Update Java", func() {
+		fyne.NewMenuItem(i18n.T("Menu.UpdateJava"), func() {
 			runJavaUpdateFromMenu(w)
 		}),
 		// fyne.NewMenuItem("Cleanup Obsolete Node.js Versions", func() {
 		// 	cleanupNodeVersions(w)
 		// }),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Refresh", func() {
+		fyne.NewMenuItem(i18n.T("Menu.Refresh"), func() {
 			owlcms.RefreshVersionList(w)
 			tracker.RefreshVersionList(w)
 			firmata.RefreshVersionList(w)
 			video.RefreshVersionList(w)
 		}),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Quit", func() {
-			requestExit(w)
-		}),
+		quitItem,
 	)
-	helpMenu := fyne.NewMenu("Help",
-		fyne.NewMenuItem("Documentation", func() {
+	helpMenu := fyne.NewMenu(i18n.T("Menu.Help"),
+		fyne.NewMenuItem(i18n.T("Menu.Documentation"), func() {
 			linkURL, _ := url.Parse("https://owlcms.github.io/owlcms4-prerelease/#/LocalControlPanel")
-			link := widget.NewHyperlink("Control Panel Documentation", linkURL)
-			dialog.ShowCustom("Documentation", "Close", link, w)
+			link := widget.NewHyperlink(i18n.T("Documentation.Link"), linkURL)
+			dialog.ShowCustom(i18n.T("Menu.Documentation"), i18n.T("Common.Close"), link, w)
 		}),
-		fyne.NewMenuItem("Show Control Panel Log", func() {
+		fyne.NewMenuItem(i18n.T("Menu.ShowLog"), func() {
 			if controlPanelLogPath == "" {
-				dialog.ShowError(fmt.Errorf("log file path not available"), w)
+				shared.ShowError(i18n.Error("Log.NotAvailable"), w)
 				return
 			}
 			if _, err := os.Stat(controlPanelLogPath); os.IsNotExist(err) {
-				dialog.ShowError(fmt.Errorf("log file does not exist: %s", controlPanelLogPath), w)
+				shared.ShowError(i18n.Error("Log.NotFound", controlPanelLogPath), w)
 				return
 			}
 			if err := shared.OpenFile(controlPanelLogPath); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open log file: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenFile", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Check for Updates", func() {
+		fyne.NewMenuItem(i18n.T("Menu.CheckForUpdates"), func() {
 			// Show confirmation dialog when checking from menu
 			go owlcms.CheckForUpdates(w, true)
 		}),
-		fyne.NewMenuItem("About", func() {
-			dialog.ShowInformation("About", "OWLCMS Launcher version "+shared.GetLauncherVersion(), w)
+		fyne.NewMenuItem(i18n.T("Menu.About"), func() {
+			dialog.ShowInformation(i18n.T("Menu.About"), i18n.T("About.Version", shared.GetLauncherVersion()), w)
 		}),
 	)
-	menu := fyne.NewMainMenu(fileMenu, modulesMenu, helpMenu)
+	menu := fyne.NewMainMenu(fileMenu, modulesMenu, createLanguageMenu(w, redraw), helpMenu)
 	w.SetMainMenu(menu)
 	return menu
 }

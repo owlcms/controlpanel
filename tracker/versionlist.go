@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"controlpanel/shared/i18n"
 	"errors"
 	"fmt"
 	"image/color"
@@ -172,10 +173,10 @@ func createVersionList(w fyne.Window, stopBtn *widget.Button) *widget.List {
 
 func createVersionOptionsButton(w fyne.Window, version string, buttonContainer *fyne.Container) {
 	menuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Port Number", func() {
+		fyne.NewMenuItem(i18n.T("Port.Number"), func() {
 			showPortNumberDialogForVersion(w, version)
 		}),
-		fyne.NewMenuItem("Shared Key", func() {
+		fyne.NewMenuItem(i18n.T("Key.Label"), func() {
 			showSharedKeyDialog(w, version)
 		}),
 	}
@@ -184,20 +185,20 @@ func createVersionOptionsButton(w fyne.Window, version string, buttonContainer *
 }
 
 func createImportButton(versions []string, version string, w fyne.Window, buttonContainer *fyne.Container) {
-	importButton := widget.NewButton("Import", nil)
+	importButton := widget.NewButton(i18n.T("Common.Import"), nil)
 	importButton.Show()
 	importButton.OnTapped = func() {
 		sourceVersions := filterVersions(versions, version)
 		sourceVersionDropdown := widget.NewSelect(sourceVersions, func(selected string) {})
 
-		label := widget.NewLabel("Copy the data and configurations from a previous installation")
+		label := widget.NewLabel(i18n.T("Import.CopyText"))
 		label.Wrapping = fyne.TextWrapWord
 		selectContainer := container.NewGridWrap(fyne.NewSize(420, 35), sourceVersionDropdown)
 		content := container.NewVBox(label, selectContainer)
 
-		d := dialog.NewCustomConfirm("Import Data and Config",
-			"Import",
-			"Cancel",
+		d := dialog.NewCustomConfirm(i18n.T("Import.Title"),
+			i18n.T("Common.Import"),
+			i18n.T("Fyne.Cancel"),
 			content,
 			func(ok bool) {
 				if !ok {
@@ -206,7 +207,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 
 				sourceVersion := sourceVersionDropdown.Selected
 				if sourceVersion == "" {
-					dialog.ShowError(fmt.Errorf("source version cannot be empty"), w)
+					shared.ShowError(i18n.Error("Import.SourceRequired"), w)
 					return
 				}
 
@@ -214,7 +215,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 				destDir := filepath.Join(installDir, version)
 
 				if _, err := os.Stat(sourceDir); os.IsNotExist(err) {
-					dialog.ShowError(fmt.Errorf("source version %s does not exist", sourceVersion), w)
+					shared.ShowError(i18n.Error("Version.NotFound", sourceVersion), w)
 					return
 				}
 
@@ -227,10 +228,10 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 								return
 							}
 							if err != nil {
-								dialog.ShowError(fmt.Errorf("failed to import data and settings: %w", err), w)
+								shared.ShowError(i18n.Error("Import.Failed", err), w)
 								return
 							}
-							dialog.ShowInformation("Import Complete", fmt.Sprintf("Successfully imported data and settings from version %s to version %s", sourceVersion, version), w)
+							dialog.ShowInformation(i18n.T("Import.Complete"), i18n.T("Import.CompleteText", sourceVersion, version), w)
 						})
 					}()
 				}
@@ -248,8 +249,8 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 					showCustomBuildWarning(
 						w,
 						importMatchedCustomBuildWarning(sourceVersion, version, sourcePlugins),
-						"Continue Import",
-						"Abandon Import",
+						i18n.T("Import.ContinueImport"),
+						i18n.T("Import.AbandonImport"),
 						func() { performImport(false) },
 					)
 
@@ -258,15 +259,15 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 					showCustomBuildWarning(
 						w,
 						importMismatchedCustomBuildWarning(sourceVersion, version, sourcePlugins, destPlugins),
-						"Continue Import",
-						"Abandon Import",
+						i18n.T("Import.ContinueImport"),
+						i18n.T("Import.AbandonImport"),
 						func() { performImport(true) },
 					)
 
 				default:
 					// One side custom, one side standard — hard block
 					msg := importBlockMessage(sourceVersion, version, sourcePlugins, sourceIsCustom, destPlugins, destIsCustom)
-					dialog.ShowError(fmt.Errorf("%s", msg), w)
+					dialog.ShowError(errors.New(msg), w)
 				}
 			},
 			w)
@@ -289,28 +290,28 @@ func createUpdateButton(version string, w fyne.Window, buttonContainer *fyne.Con
 		return
 	}
 
-	updateButton := widget.NewButton("Update", nil)
+	updateButton := widget.NewButton("", nil)
 	if adjustUpdateButton(mostRecent, version, updateButton, buttonContainer, w) {
 		buttonContainer.Add(container.NewPadded(updateButton))
 	}
 }
 
 func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Container) {
-	removeButton := widget.NewButton("Remove", nil)
+	removeButton := widget.NewButton(i18n.T("Common.Remove"), nil)
 	removeButton.OnTapped = func() {
-		dialog.ShowConfirm("Confirm Remove",
-			fmt.Sprintf("Do you want to remove owlcms-tracker version %s?", version),
+		dialog.ShowConfirm(i18n.T("Version.RemoveTitle"),
+			i18n.T("Version.RemoveText", "Tracker "+version),
 			func(ok bool) {
 				if !ok {
 					return
 				}
 
 				log.Printf("Removing version %s\n", version)
-				shared.RunWithBusyDialog(w, fmt.Sprintf("Removing Tracker %s...", version),
+				shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "Tracker "+version),
 					func() error { return RemoveInstalledVersion(version) },
 					func(err error) {
 						if err != nil {
-							dialog.ShowError(fmt.Errorf("failed to remove owlcms-tracker %s: %w", version, err), w)
+							shared.ShowError(i18n.Error("Version.RemoveFailed", "Tracker "+version, err), w)
 							return
 						}
 
@@ -329,13 +330,13 @@ func createRemoveButton(version string, w fyne.Window, buttonContainer *fyne.Con
 }
 
 func createFilesButton(version string, w fyne.Window, buttonContainer *fyne.Container) *widget.Button {
-	filesButton := widget.NewButton("Files", nil)
+	filesButton := widget.NewButton(i18n.T("Common.Files"), nil)
 	filesButton.Resize(fyne.NewSize(80, 25))
-	filesButton.SetText("Files")
+	filesButton.SetText(i18n.T("Common.Files"))
 	filesButton.OnTapped = func() {
 		versionDir := filepath.Join(installDir, version)
 		if err := shared.OpenFileExplorer(versionDir); err != nil {
-			dialog.ShowError(fmt.Errorf("failed to open file explorer for %s: %w", versionDir, err), w)
+			shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 		}
 	}
 	buttonContainer.Add(container.NewPadded(filesButton))
@@ -350,10 +351,10 @@ func NewGreenButton(label string, tapped func()) *widget.Button {
 }
 
 func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, buttonContainer *fyne.Container) {
-	launchButton := NewGreenButton("Launch", nil)
+	launchButton := NewGreenButton(i18n.T("Common.Launch"), nil)
 	launchButton.OnTapped = func() {
 		if currentProcess != nil || automaticStarting.Load() {
-			dialog.ShowError(fmt.Errorf("owlcms-tracker is already running"), w)
+			shared.ShowError(i18n.Error("Program.AlreadyRunning", "Tracker"), w)
 			return
 		}
 
@@ -361,7 +362,7 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 			log.Printf("Launching version %s\n", version)
 
 			if err := launchTracker(version, launchButton, stopBtn); err != nil {
-				dialog.ShowError(err, w)
+				shared.ShowError(err, w)
 				return
 			}
 		})
@@ -371,7 +372,7 @@ func createLaunchButton(w fyne.Window, version string, stopBtn *widget.Button, b
 
 func adjustUpdateButton(mostRecent string, version string, updateButton *widget.Button, buttonContainer *fyne.Container, w fyne.Window) bool {
 	if shared.CompareVersions(mostRecent, version) {
-		updateButton.SetText(fmt.Sprintf("Update to %s", mostRecent))
+		updateButton.SetText(i18n.T("Version.UpdateTo", mostRecent))
 		updateButton.OnTapped = func() {
 			confirmUpdateVersion(version, mostRecent, w)
 		}
@@ -391,7 +392,7 @@ func confirmUpdateVersion(existingVersion string, targetVersion string, w fyne.W
 		return
 	}
 
-	dialog.ShowError(fmt.Errorf("%s", updateCustomBuildBlockMessage(existingVersion, targetVersion)), w)
+	dialog.ShowError(errors.New(updateCustomBuildBlockMessage(existingVersion, targetVersion)), w)
 }
 
 func showCustomBuildWarning(w fyne.Window, message, continueLabel, abandonLabel string, onContinue func()) {
@@ -399,7 +400,7 @@ func showCustomBuildWarning(w fyne.Window, message, continueLabel, abandonLabel 
 	label.Wrapping = fyne.TextWrapWord
 
 	d := dialog.NewCustomConfirm(
-		"Custom Build Detected",
+		i18n.T("Custom.Title"),
 		abandonLabel,
 		continueLabel,
 		container.NewPadded(label),
@@ -424,10 +425,10 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 	if w != nil {
 		actionProgressBar = widget.NewProgressBar()
 		actionProgressBar.SetValue(0.01)
-		actionMessageLabel = widget.NewLabel(fmt.Sprintf("Downloading owlcms-tracker %s...", targetVersion))
+		actionMessageLabel = widget.NewLabel(i18n.T("Install.Downloading", "Tracker "+targetVersion))
 		actionProgressDialog = dialog.NewCustom(
-			"Updating owlcms-tracker",
-			"Please wait...",
+			i18n.T("Install.Updating", "Tracker"),
+			i18n.T("Common.PleaseWait"),
 			container.NewVBox(actionMessageLabel, actionProgressBar),
 			w)
 		actionProgressDialog.Show()
@@ -445,7 +446,7 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 				value := float64(extracted) / float64(total)
 				fyne.Do(func() {
 					if actionMessageLabel != nil {
-						actionMessageLabel.SetText("Extracting files...")
+						actionMessageLabel.SetText(i18n.T("Install.ExtractingFiles"))
 					}
 					actionProgressBar.SetValue(value)
 				})
@@ -473,10 +474,10 @@ func updateVersion(existingVersion string, targetVersion string, w fyne.Window) 
 				return
 			}
 			if actionErr != nil {
-				dialog.ShowError(actionErr, w)
+				shared.ShowError(actionErr, w)
 				return
 			}
-			dialog.ShowInformation("Update Complete", fmt.Sprintf("Successfully updated to version %s", actionResult.Version), w)
+			dialog.ShowInformation(i18n.T("Install.UpdateComplete"), i18n.T("Install.UpdateCompleteText", "Tracker", actionResult.Version), w)
 			recomputeVersionList(w)
 			latestInstalled = findLatestInstalled()
 			checkForNewerVersion()
@@ -583,7 +584,7 @@ func recomputeVersionList(w fyne.Window) {
 	spacer.SetMinSize(fyne.NewSize(1, 8))
 	contentObjects := []fyne.CanvasObject{spacer}
 	if shouldShowOwlcmsVersionWarning() {
-		warningLabel := widget.NewLabelWithStyle("Reminder: Tracker requires version 64 of OWLCMS to work", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+		warningLabel := widget.NewLabelWithStyle(i18n.T("Tab.OwlcmsRequired"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 		warningLabel.Wrapping = fyne.TextWrapWord
 		warningSpacer := canvas.NewRectangle(color.Transparent)
 		warningSpacer.SetMinSize(fyne.NewSize(1, 6))
@@ -603,21 +604,21 @@ func recomputeVersionList(w fyne.Window) {
 
 func uninstallAll() {
 	w := mainWindow
-	dialog.ShowConfirm("Confirm Uninstall", "This will remove all the data and configurations currently stored.\nIf you proceed, this cannot be undone.", func(confirm bool) {
+	dialog.ShowConfirm(i18n.T("Uninstall.Title"), i18n.T("Uninstall.Text"), func(confirm bool) {
 		if !confirm {
 			return
 		}
 		log.Printf("Removing all data from: %s\n", installDir)
-		shared.RunWithBusyDialog(w, "Removing Tracker...",
+		shared.RunWithBusyDialog(w, i18n.T("Version.Removing", "Tracker"),
 			func() error { return os.RemoveAll(installDir) },
 			func(err error) {
 				if err != nil {
 					log.Printf("Failed to remove all data: %v\n", err)
-					dialog.ShowError(fmt.Errorf("failed to remove all data: %w", err), w)
+					shared.ShowError(i18n.Error("Uninstall.Failed", err), w)
 					return
 				}
 				log.Println("All data removed successfully")
-				dialog.ShowInformation("Success", "All data removed successfully", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Uninstall.Done"), w)
 				// Refresh the tab so the uninstalled explanation appears
 				recomputeVersionList(mainWindow)
 			})

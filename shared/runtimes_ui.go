@@ -2,8 +2,8 @@ package shared
 
 import (
 	"context"
+	"controlpanel/shared/i18n"
 	"errors"
-	"fmt"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
@@ -49,8 +49,8 @@ func EnsureRuntimesDialog(w fyne.Window, needed Runtimes) error {
 	var show func(RuntimeStage)
 	fyne.DoAndWait(func() {
 		var content fyne.CanvasObject
-		content, show = NewStageProgress("Checking the latest releases...")
-		progressDialog = dialog.NewCustom("Installing Runtimes", "Cancel", content, w)
+		content, show = NewStageProgress(i18n.T("Runtime.CheckingReleases"))
+		progressDialog = dialog.NewCustom(i18n.T("Runtime.Installing"), i18n.T("Fyne.Cancel"), content, w)
 		progressDialog.SetOnClosed(func() {
 			if !finished.Load() && cancelled.CompareAndSwap(false, true) {
 				close(cancel)
@@ -85,7 +85,7 @@ func EnsureRuntimesThen(w fyne.Window, needed Runtimes, then func()) {
 			switch {
 			case errors.Is(err, context.Canceled):
 			case err != nil:
-				dialog.ShowError(fmt.Errorf("runtime installation failed: %w", err), w)
+				ShowError(i18n.Error("Runtime.InstallFailed", err), w)
 			default:
 				then()
 			}

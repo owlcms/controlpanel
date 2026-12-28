@@ -1,6 +1,7 @@
 package main
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"os"
@@ -195,16 +196,13 @@ func startControlPanelRuntimeGate(a fyne.App, w fyne.Window, initialWindowSize f
 	for _, cp := range conflicts {
 		described = append(described, describeRunningControlPanel(cp))
 	}
-	message := fmt.Sprintf(
-		"Another OWLCMS Control Panel is already running on this instance:\n%s\n\nStop it and continue?",
-		strings.Join(described, "\n"),
-	)
+	message := i18n.T("Running.Text", strings.Join(described, "\n"))
 	w.Resize(initialWindowSize)
-	w.SetContent(container.NewCenter(widget.NewLabel("Another OWLCMS Control Panel is already running.")))
+	w.SetContent(container.NewCenter(widget.NewLabel(i18n.T("Running.Other"))))
 	w.Show()
 
 	confirmDialog := dialog.NewConfirm(
-		"Control Panel Already Running",
+		i18n.T("Running.Title"),
 		message,
 		func(confirm bool) {
 			if !confirm {
@@ -218,7 +216,7 @@ func startControlPanelRuntimeGate(a fyne.App, w fyne.Window, initialWindowSize f
 					if err := stopRunningControlPanel(cp); err != nil {
 						log.Printf("Failed to stop existing control panel: %v", err)
 						fyne.Do(func() {
-							dialog.ShowError(fmt.Errorf("failed to stop running Control Panel: %w", err), w)
+							shared.ShowError(i18n.Error("Running.StopFailed", err), w)
 						})
 						return
 					}
@@ -228,8 +226,8 @@ func startControlPanelRuntimeGate(a fyne.App, w fyne.Window, initialWindowSize f
 		},
 		w,
 	)
-	confirmDialog.SetConfirmText("Stop Existing and Continue")
-	confirmDialog.SetDismissText("Cancel")
+	confirmDialog.SetConfirmText(i18n.T("Running.StopAndContinue"))
+	confirmDialog.SetDismissText(i18n.T("Fyne.Cancel"))
 	confirmDialog.Show()
 	return true
 }

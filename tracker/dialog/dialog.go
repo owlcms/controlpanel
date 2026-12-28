@@ -1,6 +1,7 @@
 package dialog
 
 import (
+	"controlpanel/shared/i18n"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -14,7 +15,7 @@ func NewDownloadDialog(title string, window fyne.Window, cancel chan bool) (dial
 	progressBar := widget.NewProgressBar()
 
 	content := container.NewVBox(progressBar)
-	progressDialog := dialog.NewCustom(title, "Cancel", content, window)
+	progressDialog := dialog.NewCustom(title, i18n.T("Fyne.Cancel"), content, window)
 
 	var once sync.Once
 	progressDialog.SetOnClosed(func() {

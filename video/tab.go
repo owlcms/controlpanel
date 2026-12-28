@@ -1,7 +1,7 @@
 package video
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 	"image/color"
 	"log"
 	"os"
@@ -25,6 +25,7 @@ var (
 	killedByUs                bool
 	statusLabel               *widget.Label
 	videoStopButton           *widget.Button
+	videoHeading              *widget.Label
 	versionContainer          *fyne.Container
 	stopContainer             *fyne.Container
 	singleOrMultiVersionLabel *widget.Label
@@ -67,20 +68,15 @@ func HandleSignalCleanup() {
 	os.Remove(videoPIDFile)
 }
 
-// CreateTab creates and returns the Video tab content
-func CreateTab(w fyne.Window) *fyne.Container {
-	mainWindow = w
-
-	log.Println("Creating Video tab content")
-
-	videoStopButton = widget.NewButtonWithIcon("Stop Video", theme.CancelIcon(), nil)
+// createRunningDisplay creates what the tab shows about a started video program. It is created once: when the tab is
+// created again in another language, the launch or the stop that is under way still uses it.
+func createRunningDisplay(w fyne.Window) {
+	videoStopButton = widget.NewButtonWithIcon("", theme.CancelIcon(), nil)
 	videoStopButton.Importance = widget.DangerImportance
 
 	statusLabel = widget.NewLabel("")
 	statusLabel.Wrapping = fyne.TextWrapWord
 
-	downloadContainer = container.NewVBox()
-	versionContainer = container.NewStack()
 	appDirLink = widget.NewHyperlink("", nil)
 	appDirLink.Hide()
 
@@ -89,8 +85,10 @@ func CreateTab(w fyne.Window) *fyne.Container {
 	videoLogLink = widget.NewHyperlink("", nil)
 	videoLogLink.Hide()
 
+	videoHeading = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+
 	videoColumn := container.NewVBox(
-		widget.NewLabelWithStyle("Video", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		videoHeading,
 		videoStopButton,
 		videoDirLink,
 		videoLogLink,
@@ -101,21 +99,8 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		statusLabel,
 	)
 
-	// Initialize download UI widgets
-	updateTitle = widget.NewRichTextFromMarkdown("")
-	updateTitleContainer = container.NewHBox(updateTitle)
-	downloadButtonTitle = widget.NewHyperlink("Click here to install additional versions.", nil)
-	downloadButtonTitle.OnTapped = func() {
-		if !downloadsShown {
-			ShowDownloadables()
-		} else {
-			HideDownloadables()
-		}
-	}
-	singleOrMultiVersionLabel = widget.NewLabel("")
-
 	videoStopButton.OnTapped = func() {
-		dialog.NewConfirm("Confirm Stop", "Stop the running Video process?",
+		dialog.NewConfirm(i18n.T("Program.ConfirmStop"), i18n.T("Program.ConfirmStopText", i18n.T("Module.Video")),
 			func(confirm bool) {
 				if confirm {
 					stopVideoProcess(videoProcess, videoVersion, videoStopButton, w)
@@ -125,6 +110,35 @@ func CreateTab(w fyne.Window) *fyne.Container {
 
 	videoStopButton.Hide()
 	stopContainer.Hide()
+}
+
+// CreateTab creates and returns the Video tab content. It is called again to show the tab in another language.
+func CreateTab(w fyne.Window) *fyne.Container {
+	mainWindow = w
+
+	log.Println("Creating Video tab content")
+
+	if stopContainer == nil {
+		createRunningDisplay(w)
+	}
+
+	videoHeading.SetText(i18n.T("Module.Video"))
+
+	downloadContainer = container.NewVBox()
+	versionContainer = container.NewStack()
+
+	// Initialize download UI widgets
+	updateTitle = widget.NewRichTextFromMarkdown("")
+	updateTitleContainer = container.NewHBox(updateTitle)
+	downloadButtonTitle = widget.NewHyperlink(i18n.T("Tab.InstallAdditional"), nil)
+	downloadButtonTitle.OnTapped = func() {
+		if !downloadsShown {
+			ShowDownloadables()
+		} else {
+			HideDownloadables()
+		}
+	}
+	singleOrMultiVersionLabel = widget.NewLabel("")
 
 	menuBar := createMenuBar(w)
 	topSpacer := canvas.NewRectangle(color.Transparent)
@@ -143,7 +157,12 @@ func CreateTab(w fyne.Window) *fyne.Container {
 		versionContainer,
 	)
 
-	statusLabel.SetText("Checking installation status...")
+	if IsRunning() {
+		setVideoTabModeRunning()
+		showVideoRunning()
+		return mainContent
+	}
+	statusLabel.SetText(i18n.T("Tab.CheckingInstallation"))
 	statusLabel.Refresh()
 	statusLabel.Show()
 	stopContainer.Show()
@@ -228,32 +247,32 @@ func setVideoTabModeRunning() {
 
 func createMenuBar(w fyne.Window) *fyne.Container {
 	fileMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Open Video Installation Directory", func() {
+		fyne.NewMenuItem(i18n.T("Tab.OpenInstallDirectory", i18n.T("Module.Video")), func() {
 			if err := shared.OpenFileExplorer(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Refresh Available Versions", func() {
+		fyne.NewMenuItem(i18n.T("Tab.RefreshVersions"), func() {
 			refreshAvailableVersions(w)
 		}),
 		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem("Uninstall Video", func() {
+		fyne.NewMenuItem(i18n.T("Tab.Uninstall", i18n.T("Module.Video")), func() {
 			uninstallAll()
 		}),
 	}
 	fileMenu := shared.CreateMenuButton("Files", fileMenuItems)
 
 	processMenuItems := []*fyne.MenuItem{
-		fyne.NewMenuItem("Open Version Directory", func() {
+		fyne.NewMenuItem(i18n.T("Tab.OpenVersionDirectory"), func() {
 			if err := shared.OpenFileExplorer(installDir); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to open directory: %w", err), w)
+				shared.ShowError(i18n.Error("Error.OpenDirectory", err), w)
 			}
 		}),
-		fyne.NewMenuItem("Kill Already Running Process", func() {
+		fyne.NewMenuItem(i18n.T("Tab.KillProcess"), func() {
 			if err := killLockingProcess(); err != nil {
-				dialog.ShowError(fmt.Errorf("failed to kill running process: %w", err), w)
+				shared.ShowError(i18n.Error("Error.KillProcess", err), w)
 			} else {
-				dialog.ShowInformation("Success", "Successfully killed running Video processes", w)
+				dialog.ShowInformation(i18n.T("Common.Success"), i18n.T("Port.ProcessStopped"), w)
 			}
 		}),
 	}
@@ -270,7 +289,7 @@ func refreshAvailableVersions(w fyne.Window) {
 		releases, err := fetchReleases()
 		fyne.Do(func() {
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("failed to refresh available versions: %w", err), w)
+				shared.ShowError(i18n.Error("Error.Refresh", err), w)
 				return
 			}
 			allReleases = releases
@@ -355,7 +374,7 @@ func ShowDownloadables() {
 	if len(allReleases) == 0 {
 		if downloadContainer != nil {
 			downloadContainer.Objects = []fyne.CanvasObject{
-				widget.NewLabel("You are not connected to the Internet. Available updates cannot be shown."),
+				widget.NewLabel(i18n.T("Tab.NotConnected")),
 			}
 			downloadContainer.Refresh()
 		}

@@ -1,7 +1,7 @@
 package video
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 	"log"
 	"os"
 	"os/exec"
@@ -10,14 +10,13 @@ import (
 	"controlpanel/shared"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
 func stopVideoProcess(curProcess *exec.Cmd, curVersion string, stopBtn *widget.Button, w fyne.Window) {
 	log.Printf("Stopping video %s...\n", curVersion)
 	if statusLabel != nil {
-		statusLabel.SetText(fmt.Sprintf("Stopping video %s...", curVersion))
+		statusLabel.SetText(i18n.T("Program.Stopping", i18n.T("Module.Video")+" "+curVersion))
 	}
 	port := getPortForRelease(curVersion)
 	if port == "" {
@@ -35,13 +34,13 @@ func stopVideoProcess(curProcess *exec.Cmd, curVersion string, stopBtn *widget.B
 	}
 	if err != nil {
 		killedByUs = false
-		dialog.ShowError(fmt.Errorf("failed to stop video %s: %w", curVersion, err), w)
+		shared.ShowError(i18n.Error("Program.StopFailed", i18n.T("Module.Video")+" "+curVersion, err), w)
 		return
 	}
 
 	log.Printf("Video %s stopped\n", curVersion)
 	if statusLabel != nil {
-		statusLabel.SetText(fmt.Sprintf("Video %s stopped", curVersion))
+		statusLabel.SetText(i18n.T("Program.Stopped", i18n.T("Module.Video")+" "+curVersion))
 	}
 	videoProcess = nil
 	os.Remove(videoPIDFile)

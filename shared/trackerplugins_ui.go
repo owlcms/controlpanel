@@ -1,7 +1,7 @@
 package shared
 
 import (
-	"fmt"
+	"controlpanel/shared/i18n"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -39,7 +39,7 @@ func AskTrackerPlugins(w fyne.Window, oldVersion, newVersion string) ChooseTrack
 
 func showTrackerPluginsDialog(w fyne.Window, oldVersion, newVersion string, plugins []string, done func(ok bool, keepOld []string)) {
 	content, keepOld := trackerPluginsChoice(oldVersion, newVersion, plugins, 280)
-	d := dialog.NewCustomConfirm("Plugins That Differ", "Continue", "Cancel", content,
+	d := dialog.NewCustomConfirm(i18n.T("Plugins.DifferTitle"), i18n.T("Common.Continue"), i18n.T("Fyne.Cancel"), content,
 		func(ok bool) { done(ok, keepOld()) }, w)
 	d.Resize(fyne.NewSize(620, 0))
 	d.Show()
@@ -58,7 +58,7 @@ func ConfirmImport(w fyne.Window, warning, oldVersion, newVersion string, plugin
 		content.Add(widget.NewSeparator())
 		content.Add(choice)
 	}
-	d := dialog.NewCustomConfirm("Confirm Import", "Import", "Cancel", content, func(ok bool) {
+	d := dialog.NewCustomConfirm(i18n.T("Import.ConfirmTitle"), i18n.T("Common.Import"), i18n.T("Fyne.Cancel"), content, func(ok bool) {
 		if ok {
 			chosen := keepOld()
 			onConfirm(func([]string) ([]string, error) { return chosen, nil })
@@ -71,8 +71,7 @@ func ConfirmImport(w fyne.Window, warning, oldVersion, newVersion string, plugin
 // trackerPluginsChoice builds the explanation and the table of the plugins; the function returns those for which the old
 // version is selected. The table scrolls when it is higher than maxHeight.
 func trackerPluginsChoice(oldVersion, newVersion string, plugins []string, maxHeight float32) (fyne.CanvasObject, func() []string) {
-	explanation := widget.NewLabel("These tracker plugins are in both versions, but differ. Select the old version only for a plugin that you modified and want to keep.\n\n" +
-		"The settings that you saved and the files that you uploaded for the plugins are always copied.")
+	explanation := widget.NewLabel(i18n.T("Plugins.DifferText"))
 	explanation.Wrapping = fyne.TextWrapWord
 
 	rows, keepOld := trackerPluginRows(oldVersion, newVersion, plugins)
@@ -89,8 +88,8 @@ func trackerPluginRows(oldVersion, newVersion string, plugins []string) (*fyne.C
 	// apart from the rows, which would all be as high as its two lines
 	titles := container.NewGridWithColumns(3,
 		header("Plugin"),
-		header(fmt.Sprintf("New version\n%s", newVersion)),
-		header(fmt.Sprintf("Old version\n%s", oldVersion)))
+		header(i18n.T("Plugins.NewVersion")+"\n"+newVersion),
+		header(i18n.T("Plugins.OldVersion")+"\n"+oldVersion))
 	rows := container.NewGridWithColumns(3)
 	oldChecks := make([]*widget.Check, len(plugins))
 	for i, plugin := range plugins {

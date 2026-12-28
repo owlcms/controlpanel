@@ -1,6 +1,7 @@
 package firmata
 
 import (
+	"controlpanel/shared/i18n"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -11,7 +12,6 @@ import (
 	"controlpanel/shared/portowner"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -58,24 +58,27 @@ func adoptRunningFirmata(id *portowner.Identity, version string) {
 	currentVersion = version
 	port := GetPortForRelease(version)
 	log.Printf("Reattaching to owlcms-firmata PID %d (version %q, port %s)", id.PID, version, port)
+	showFirmataRunning(version, port, int(id.PID))
 
-	stopButton.SetText(fmt.Sprintf("Stop owlcms-firmata %s", version))
+	go watchAdoptedFirmata(*id)
+}
+
+func showFirmataRunning(version, port string, pid int) {
+	stopButton.SetText(i18n.T("Program.StopVersion", "Firmata "+version))
 	stopButton.Show()
-	statusLabel.SetText(fmt.Sprintf("owlcms-firmata running (PID: %d) on port %s", id.PID, port))
+	statusLabel.SetText(i18n.T("Program.Running", "Firmata", pid, port))
 	statusLabel.Show()
 	setFirmataTabModeRunning()
 
 	urlLink.SetURLFromString(fmt.Sprintf("http://localhost:%s", port))
-	urlLink.SetText("Open owlcms-firmata in a browser")
+	urlLink.SetText(i18n.T("Program.OpenInBrowser", "Firmata"))
 	urlLink.Show()
 	appDir := filepath.Join(installDir, version)
-	appDirLink.SetText(fmt.Sprintf("Open owlcms-firmata %s directory", version))
+	appDirLink.SetText(i18n.T("Program.OpenDirectory", "Firmata "+version))
 	appDirLink.SetURL(nil)
 	appDirLink.OnTapped = func() { shared.OpenFileExplorer(appDir) }
 	appDirLink.Show()
 	configureTailLogLink(version, appDir)
-
-	go watchAdoptedFirmata(*id)
 }
 
 // watchAdoptedFirmata returns the tab to the version list when the adopted
@@ -93,7 +96,7 @@ func watchAdoptedFirmata(id portowner.Identity) {
 			}
 			log.Printf("owlcms-firmata PID %d exited", id.PID)
 			adoptedProcess = nil
-			showAdoptedStopped(fmt.Sprintf("owlcms-firmata %s (PID: %d) exited", currentVersion, id.PID))
+			showAdoptedStopped(i18n.T("Program.Exited", "Firmata "+currentVersion, id.PID))
 		})
 		return
 	}
@@ -104,7 +107,7 @@ func watchAdoptedFirmata(id portowner.Identity) {
 func stopAdoptedFirmata(statusLbl *widget.Label, w fyne.Window) {
 	id := *adoptedProcess
 	version := currentVersion
-	statusLbl.SetText(fmt.Sprintf("Stopping owlcms-firmata %s...", version))
+	statusLbl.SetText(i18n.T("Program.Stopping", "Firmata "+version))
 	stopButton.Disable()
 	go func() {
 		report := func(line string) { log.Printf("Stopping adopted owlcms-firmata: %s", line) }
@@ -112,12 +115,12 @@ func stopAdoptedFirmata(statusLbl *widget.Label, w fyne.Window) {
 		fyne.Do(func() {
 			stopButton.Enable()
 			if err != nil {
-				dialog.ShowError(fmt.Errorf("failed to stop owlcms-firmata %s (PID: %d): %w", version, id.PID, err), w)
+				shared.ShowError(i18n.Error("Program.StopFailed", "Firmata "+version, err), w)
 				return
 			}
 			log.Printf("owlcms-firmata %s (PID: %d) has been stopped", version, id.PID)
 			adoptedProcess = nil
-			showAdoptedStopped(fmt.Sprintf("owlcms-firmata %s (PID: %d) has been stopped", version, id.PID))
+			showAdoptedStopped(i18n.T("Program.Stopped", "Firmata "+version))
 		})
 	}()
 }

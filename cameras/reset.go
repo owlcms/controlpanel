@@ -35,7 +35,7 @@ func resetToExplainMode(w fyne.Window) {
 		stopContainer.Hide()
 	}
 
-	shared.ShowUninstalledTabContent(versionContainer, "asset/cameras.md", func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
+	shared.ShowUninstalledTabContent(versionContainer, shared.GetAssetContent("asset/cameras.md"), func(usePrerelease bool) { InstallDefault(w, usePrerelease) }, nil)
 	versionContainer.Show()
 	versionContainer.Refresh()
 }
