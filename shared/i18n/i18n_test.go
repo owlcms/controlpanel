@@ -2,11 +2,15 @@ package i18n
 
 import (
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,6 +148,69 @@ func TestSourceAndFileHaveTheSameKeys(t *testing.T) {
 		if !used[key] {
 			t.Errorf("%s is in translations.xlsx but is not used", key)
 		}
+	}
+}
+
+// TestCallsGiveAValueToEveryPlaceholder finds the calls that would show {0} to
+// the user because the value was not given to T or Error.
+func TestCallsGiveAValueToEveryPlaceholder(t *testing.T) {
+	texts := readTranslations(t)[english]
+	files := token.NewFileSet()
+	err := filepath.WalkDir(moduleRoot, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			if path != moduleRoot && strings.HasPrefix(entry.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		source, err := parser.ParseFile(files, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(source, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			function, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || (function.Sel.Name != "T" && function.Sel.Name != "Error") {
+				return true
+			}
+			if name, ok := function.X.(*ast.Ident); !ok || name.Name != "i18n" {
+				return true
+			}
+			// TestSourceAndFileHaveTheSameKeys rejects the other forms of the key
+			literal, ok := call.Args[0].(*ast.BasicLit)
+			if !ok {
+				return true
+			}
+			key, err := strconv.Unquote(literal.Value)
+			if err != nil {
+				return true
+			}
+			needed := 0
+			for _, placeholder := range placeholders(texts[key]) {
+				index, err := strconv.Atoi(strings.Trim(placeholder, "{}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				needed = max(needed, index+1)
+			}
+			if given := len(call.Args) - 1; given < needed {
+				t.Errorf("%s: %s needs %d values, the call gives %d", files.Position(call.Pos()), key, needed, given)
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

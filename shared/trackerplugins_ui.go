@@ -88,8 +88,8 @@ func trackerPluginRows(oldVersion, newVersion string, plugins []string) (*fyne.C
 	// apart from the rows, which would all be as high as its two lines
 	titles := container.NewGridWithColumns(3,
 		header("Plugin"),
-		header(i18n.T("Plugins.NewVersion")+"\n"+newVersion),
-		header(i18n.T("Plugins.OldVersion")+"\n"+oldVersion))
+		header(i18n.T("Plugins.NewVersion", newVersion)),
+		header(i18n.T("Plugins.OldVersion", oldVersion)))
 	rows := container.NewGridWithColumns(3)
 	oldChecks := make([]*widget.Check, len(plugins))
 	for i, plugin := range plugins {

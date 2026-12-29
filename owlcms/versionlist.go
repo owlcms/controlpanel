@@ -239,7 +239,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 								}
 								showMigrationReportDialog(
 									i18n.T("Import.ReportTitle"),
-									i18n.T("Import.ReportSaved")+"\n\n"+reportPath,
+									i18n.T("Import.ReportSaved", reportPath),
 									reportPath,
 									w,
 								)
@@ -295,7 +295,7 @@ func createImportButton(versions []string, version string, w fyne.Window, button
 							}
 							showMigrationReportDialog(
 								i18n.T("Import.ReportTitle"),
-								i18n.T("Import.ReportSaved")+"\n\n"+reportPath,
+								i18n.T("Import.ReportSaved", reportPath),
 								reportPath,
 								w,
 							)
@@ -654,7 +654,7 @@ func showFileInUseRecovery(err error, w fyne.Window, retry func()) bool {
 
 			fyne.Do(func() {
 				if len(stopErrors) > 0 {
-					shared.ShowError(errors.New(i18n.T("FileInUse.StopFailed")+"\n"+strings.Join(stopErrors, "\n")), w)
+					shared.ShowError(errors.New(i18n.T("FileInUse.StopFailed", strings.Join(stopErrors, "\n"))), w)
 					return
 				}
 				retry()

@@ -217,7 +217,7 @@ func downloadReleaseWithProgress(downloadVersion, installVersion string, w fyne.
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true, Node: true})
 
-		message := i18n.T("Install.CompleteText", "OWLCMS "+result.Version) + "\n\n" + result.Path
+		message := i18n.T("Install.CompleteText", "OWLCMS "+result.Version, result.Path)
 
 		log.Printf("Download and extraction complete for version %s, showing dialog", result.Version)
 		if w != nil {

@@ -233,7 +233,7 @@ func createReleaseDropdown(w fyne.Window) (*widget.Select, *fyne.Container) {
 						log.Println("Closing progress dialog")
 
 						// Show success panel with installation details
-						message := i18n.T("Install.CompleteText", "Firmata "+installVersion) + "\n\n" + extractPath
+						message := i18n.T("Install.CompleteText", "Firmata "+installVersion, extractPath)
 
 						fyne.Do(func() {
 							progressDialog.Hide()

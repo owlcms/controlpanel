@@ -816,7 +816,7 @@ func downloadAndInstallVersion(version string, w fyne.Window) {
 		}
 
 		// Show success panel with installation details
-		message := i18n.T("Install.CompleteText", "Firmata "+version) + "\n\n" + extractPath
+		message := i18n.T("Install.CompleteText", "Firmata "+version, extractPath)
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true})
 

@@ -127,7 +127,7 @@ func ZipCurrentSetup(w fyne.Window, trackerInstallDir string,
 
 					fyne.Do(func() {
 						dialog.ShowInformation(i18n.T("Common.Success"),
-							i18n.T("Zip.Created")+"\n"+zipPath, w)
+							i18n.T("Zip.Created", zipPath), w)
 					})
 				}()
 			})

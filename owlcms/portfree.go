@@ -69,16 +69,16 @@ func describeProcess(id portowner.Identity) string {
 func describeOwlcmsPortTarget(t *owlcmsPortTarget) string {
 	a := t.assessment
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n%s\n\n", i18n.T("Port.UsedBy", t.port), describeProcess(a.Listener))
+	fmt.Fprintf(&b, "%s\n\n", i18n.T("Port.UsedBy", t.port, describeProcess(a.Listener)))
 	switch a.ParentKind {
 	case portowner.ParentOrphan:
 		b.WriteString(i18n.T("Port.ParentExited"))
 	case portowner.ParentUnavailable:
 		b.WriteString(i18n.T("Port.ParentUnknown"))
 	case portowner.ParentProtected, portowner.ParentOther:
-		fmt.Fprintf(&b, "%s\n%s", i18n.T("Port.Parent"), describeProcess(*a.Parent))
+		b.WriteString(i18n.T("Port.Parent", describeProcess(*a.Parent)))
 	case portowner.ParentSupervisor:
-		fmt.Fprintf(&b, "%s\n%s", i18n.T("Port.Supervised"), describeProcess(*a.Parent))
+		b.WriteString(i18n.T("Port.Supervised", describeProcess(*a.Parent)))
 	}
 	return b.String()
 }

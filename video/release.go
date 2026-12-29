@@ -284,7 +284,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 		return
 	}
 
-	message := i18n.T("Install.CompleteText", i18n.T("Module.Video")+" "+installVersion) + "\n\n" + versionDir
+	message := i18n.T("Install.CompleteText", i18n.T("Module.Video")+" "+installVersion, versionDir)
 	fyne.Do(func() {
 		dialog.ShowInformation(i18n.T("Install.Complete"), message, w)
 		HideDownloadables()

@@ -9,6 +9,10 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 4.0.1
+
+- Some messages showed `{0}` or `{1}` next to the information they announce: port in use, installation complete, ZIP file created, import report saved, choice of the tracker plugins to keep.
+
 ### 4.0.0
 
 - OWLCMS 70 and later contain a tracker, which now starts and stops with OWLCMS. Node.js is installed if needed.

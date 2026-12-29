@@ -194,7 +194,7 @@ func InstallLocalZipFile(zipPath, version string, w fyne.Window, owlcmsInstallDi
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Java: true, Node: true})
 
 		// Show success panel with installation details
-		message := i18n.T("Install.CompleteText", "OWLCMS "+finalVersionName) + "\n\n" + finalExtractPath
+		message := i18n.T("Install.CompleteText", "OWLCMS "+finalVersionName, finalExtractPath)
 
 		fyne.Do(func() {
 			progressBar.SetValue(1.0)
@@ -305,7 +305,7 @@ func ZipCurrentSetup(w fyne.Window, owlcmsInstallDir string,
 
 					fyne.Do(func() {
 						dialog.ShowInformation(i18n.T("Common.Success"),
-							i18n.T("Zip.Created")+"\n"+zipPath, w)
+							i18n.T("Zip.Created", zipPath), w)
 					})
 				}()
 			})

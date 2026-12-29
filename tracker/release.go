@@ -298,7 +298,7 @@ func downloadAndInstallVersion(downloadVersion, installVersion string, w fyne.Wi
 
 		runtimeErr := shared.EnsureRuntimesDialog(w, shared.Runtimes{Node: true})
 
-		message := i18n.T("Install.CompleteText", "Tracker "+result.Version) + "\n\n" + result.Path
+		message := i18n.T("Install.CompleteText", "Tracker "+result.Version, result.Path)
 
 		if w != nil {
 			fyne.Do(func() {
