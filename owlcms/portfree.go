@@ -13,6 +13,7 @@ import (
 
 	"controlpanel/shared"
 	"controlpanel/shared/portowner"
+	"controlpanel/tracker"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/dialog"
@@ -62,6 +63,24 @@ func findOwlcmsPortTarget(port int) (*owlcmsPortTarget, error) {
 	return nil, nil
 }
 
+func init() {
+	// the tracker package cannot import this one
+	tracker.FreePort = freeOwlcmsPort
+}
+
+func isTracker(id portowner.Identity) bool {
+	return portowner.Classify(id) == portowner.KindTracker
+}
+
+// ownTrackerError tells which tracker started by this control panel uses the port. It is normally the built-in tracker
+// of the running OWLCMS, which must not lose it.
+func ownTrackerError(id portowner.Identity, port int) error {
+	if isBuiltinTracker(id) {
+		return i18n.Error("Builtin.PortUsedByOwlcms", port, versionFromWorkingDir(filepath.Dir(filepath.Clean(id.Cwd))))
+	}
+	return i18n.Error("Builtin.PortUsed", port, fmt.Sprintf("%s, PID %d", portowner.Classify(id), id.PID))
+}
+
 func describeProcess(id portowner.Identity) string {
 	return fmt.Sprintf("PID %d — %s\n%s", id.PID, portowner.Classify(id), id.Executable)
 }
@@ -83,7 +102,7 @@ func describeOwlcmsPortTarget(t *owlcmsPortTarget) string {
 	return b.String()
 }
 
-// freeOwlcmsPort asks before stopping whatever prevents OWLCMS from using port,
+// freeOwlcmsPort asks before stopping whatever prevents OWLCMS, or a tracker, from using port,
 // then calls onDone on the UI thread with whether the port is now free. For an
 // OWLCMS process it first asks OWLCMS to stop itself (exit 0, never restarted).
 // On Windows, a forced stop exits 1, which a supervising Control Panel or
@@ -109,7 +128,11 @@ func freeOwlcmsPort(port string, w fyne.Window, onDone func(freed bool)) {
 			case target == nil:
 				onDone(true)
 			case target.assessment.Parent != nil && target.assessment.Parent.PID == int32(os.Getpid()):
-				dialog.ShowInformation(i18n.T("Program.AlreadyRunning", "OWLCMS"), i18n.T("Port.StartedHere", i18n.T("Common.Stop")), w)
+				if isTracker(target.assessment.Listener) {
+					shared.ShowError(i18n.Error("Port.CannotFree", portNum, ownTrackerError(target.assessment.Listener, portNum)), w)
+				} else {
+					dialog.ShowInformation(i18n.T("Program.AlreadyRunning", "OWLCMS"), i18n.T("Port.StartedHere", i18n.T("Common.Stop")), w)
+				}
 				onDone(false)
 			default:
 				confirmStopOwlcmsPortTarget(target, w, onDone)
@@ -183,8 +206,11 @@ func requestOwlcmsStopTarget(target *owlcmsPortTarget) bool {
 
 func confirmStopSupervisor(target *owlcmsPortTarget, w fyne.Window, onDone func(bool)) {
 	parent := *target.assessment.Parent
-	message := widget.NewLabel(i18n.T("Port.SupervisorText", describeProcess(parent)))
-	dialog.ShowCustomConfirm(i18n.T("Port.StopSupervisor"), i18n.T("Port.StopSupervisor"), i18n.T("Port.OnlyOwlcms"), message, func(stopParent bool) {
+	text, onlyListener := i18n.T("Port.SupervisorText", describeProcess(parent)), i18n.T("Port.OnlyOwlcms")
+	if isTracker(target.assessment.Listener) {
+		text, onlyListener = i18n.T("Port.TrackerSupervisorText", describeProcess(parent)), i18n.T("Port.OnlyTracker")
+	}
+	dialog.ShowCustomConfirm(i18n.T("Port.StopSupervisor"), i18n.T("Port.StopSupervisor"), onlyListener, widget.NewLabel(text), func(stopParent bool) {
 		forceStopOwlcmsPortTarget(target, stopParent, w, onDone)
 	}, w)
 }

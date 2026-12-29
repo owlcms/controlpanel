@@ -773,6 +773,15 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 		}()
 	}
 
+	startWithTracker := func() {
+		if !builtin {
+			start()
+			return
+		}
+		launchButton.Disable()
+		offerToFreeBuiltinTrackerPort(mainWindow, start)
+	}
+
 	targetPort := params.TargetPort
 	if shared.CheckPort(targetPort) == nil {
 		log.Printf("Port %s is in use; asking before freeing it", targetPort)
@@ -783,12 +792,12 @@ func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget
 				return
 			}
 			log.Printf("Port %s successfully freed", targetPort)
-			start()
+			startWithTracker()
 		})
 		return nil
 	}
 
-	start()
+	startWithTracker()
 	return nil
 }
 

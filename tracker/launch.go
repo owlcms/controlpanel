@@ -423,12 +423,8 @@ func acquireTrackerLock() (*flock.Flock, error) {
 		return nil, fmt.Errorf("another instance of owlcms-tracker is already running with PID %d", pid)
 	}
 
-	log.Printf("No running PID from PID file, stopping PID %d resolved from %s", pid, source)
+	// the program that uses the port is stopped by launchTracker, if the user agrees
 	os.Remove(pidFilePath)
-	if err := shared.StopPIDFileOrPortProcess(pidFilePath, GetPort()); err != nil {
-		log.Printf("Warning: failed to stop process after stale PID cleanup: %v", err)
-	}
-
 	return nil, nil
 }
 
@@ -454,55 +450,58 @@ func killLockingProcess() error {
 	return nil
 }
 
+// FreePort asks the user before stopping the program that uses a port, and its supervisor when that is needed, then
+// calls onDone on the UI thread with whether the port is free. The owlcms package sets it: both use the same dialogs.
+var FreePort func(port string, w fyne.Window, onDone func(freed bool))
+
 func launchTracker(version string, launchButton, stopBtn *widget.Button) error {
 	currentVersion = version // Store current version
-
-	// Acquire lock file
-	var err error
-	lock, err = acquireTrackerLock()
-	if err != nil {
-		goBackToMainScreen()
-		return err
-	}
-
 	targetPort := GetPortForRelease(version)
 
-	// Free port if already in use
-	if shared.CheckPort(targetPort) == nil {
-		log.Printf("Port %s is in use, attempting to free it...", targetPort)
-		progressLabel := widget.NewLabel(i18n.T("Port.Busy", targetPort))
-		progressDialog := dialog.NewCustom(i18n.T("Port.FreeingTitle"), "", progressLabel, mainWindow)
-		progressDialog.Show()
-
-		go func() {
-			err := shared.EnsurePortFree(targetPort)
-			stillInUse := err == nil && shared.CheckPort(targetPort) == nil
-
-			fyne.Do(func() {
-				progressDialog.Hide()
-				if err != nil {
-					log.Printf("Cannot free port %s: %v", targetPort, err)
-					shared.ShowError(i18n.Error("Port.CannotFree", targetPort, err), mainWindow)
-					goBackToMainScreen()
-					return
-				}
-				if stillInUse {
-					log.Printf("Port %s is still in use after cleanup", targetPort)
-					shared.ShowError(i18n.Error("Port.StillInUse", targetPort), mainWindow)
-					goBackToMainScreen()
-					return
-				}
-
-				log.Printf("Port %s successfully freed", targetPort)
-				dialog.ShowInformation(i18n.T("Port.Freed"), i18n.T("Port.FreedText", targetPort, "Tracker "+version), mainWindow)
-				continueTrackerLaunch(version, targetPort, launchButton, stopBtn)
-			})
-		}()
+	start := func() error {
+		var err error
+		lock, err = acquireTrackerLock()
+		if err != nil {
+			goBackToMainScreen()
+			return err
+		}
+		continueTrackerLaunch(version, targetPort, launchButton, stopBtn)
 		return nil
 	}
 
-	continueTrackerLaunch(version, targetPort, launchButton, stopBtn)
-	return nil
+	if shared.CheckPort(targetPort) == nil {
+		log.Printf("Port %s is in use; asking before freeing it", targetPort)
+		FreePort(targetPort, mainWindow, func(freed bool) {
+			if !freed {
+				goBackToMainScreen()
+				return
+			}
+			log.Printf("Port %s successfully freed", targetPort)
+			if err := start(); err != nil {
+				shared.ShowError(err, mainWindow)
+			}
+		})
+		return nil
+	}
+
+	return start()
+}
+
+// ForgetStoppedRuntime updates the tab after a tracker that it had found running was stopped from elsewhere. Must be
+// called on the UI thread.
+func ForgetStoppedRuntime(w fyne.Window) {
+	if currentProcess != nil || activeRuntime == nil || shared.IsProcessRunning(activeRuntime.PID) {
+		return
+	}
+	log.Printf("Tracker %s (PID %d) was stopped", activeRuntime.Version, activeRuntime.PID)
+	clearRuntimeState()
+	releaseTrackerLock()
+	stopButton.Hide()
+	stopContainer.Hide()
+	urlLink.Hide()
+	appDirLink.Hide()
+	tailLogLink.Hide()
+	setTrackerTabMode(w)
 }
 
 func continueTrackerLaunch(version, targetPort string, launchButton, stopBtn *widget.Button) {

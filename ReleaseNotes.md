@@ -12,6 +12,8 @@ The control panel is installed once. It will automatically download the correct 
 ### 4.0.1
 
 - Some messages showed `{0}` or `{1}` next to the information they announce: port in use, installation complete, ZIP file created, import report saved, choice of the tracker plugins to keep.
+- When a tracker that is already running prevents the tracker of OWLCMS 70 from starting, the control panel shows which program it is and proposes to stop it, as it does for OWLCMS. If you decline, OWLCMS starts without its tracker.
+- Launching a tracker from the Tracker tab asks before stopping the program that uses its port. It no longer stops the tracker of a running OWLCMS.
 
 ### 4.0.0
 

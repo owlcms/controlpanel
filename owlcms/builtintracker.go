@@ -16,6 +16,7 @@ import (
 	"controlpanel/shared/portowner"
 	"controlpanel/tracker"
 
+	"fyne.io/fyne/v2"
 	"github.com/Masterminds/semver/v3"
 )
 
@@ -226,6 +227,47 @@ func freeBuiltinTrackerPort(port int) error {
 	}
 	log.Printf("Stopping the built-in tracker left on port %d (PID %d)", port, left.PID)
 	return stopBuiltinTrackerProcess(*left)
+}
+
+// offerToFreeBuiltinTrackerPort asks, as for the port of OWLCMS, whether to stop a tracker that prevents the built-in
+// one from starting, then calls next on the UI thread whatever the answer: OWLCMS also starts without its tracker.
+// Must be called on the UI thread.
+func offerToFreeBuiltinTrackerPort(w fyne.Window, next func()) {
+	port := builtinTrackerPort()
+	go func() {
+		ask := otherTrackerUses(port)
+		fyne.Do(func() {
+			if !ask {
+				next()
+				return
+			}
+			freeOwlcmsPort(port, w, func(freed bool) {
+				if freed {
+					tracker.ForgetStoppedRuntime(w)
+				}
+				next()
+			})
+		})
+	}()
+}
+
+func otherTrackerUses(port string) bool {
+	portNum, err := strconv.Atoi(port)
+	if err != nil {
+		return false
+	}
+	target, err := findOwlcmsPortTarget(portNum)
+	if err != nil {
+		log.Printf("Cannot inspect port %s of the built-in tracker: %v", port, err)
+		return false
+	}
+	return target != nil && canOfferToStopTracker(target.assessment.Listener)
+}
+
+// canOfferToStopTracker leaves out the built-in trackers of this instance, which freeBuiltinTrackerPort handles, and a
+// tracker started by this control panel, which has its own Stop button.
+func canOfferToStopTracker(id portowner.Identity) bool {
+	return isTracker(id) && !isBuiltinTracker(id) && id.Parent != int32(os.Getpid())
 }
 
 func describePortUser(listener portowner.Listener) string {
