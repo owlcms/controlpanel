@@ -9,6 +9,10 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 4.0.2
+
+- OWLCMS is now correctly restarted after imports, however many are done. Once OWLCMS has started correctly, any exit other than an intentional full stop restarts it.
+
 ### 4.0.1
 
 - When a tracker that is already running prevents the tracker of OWLCMS 70 from starting, the control panel shows which program it is and proposes to stop it, as it does for OWLCMS. If you decline, OWLCMS starts without its tracker.

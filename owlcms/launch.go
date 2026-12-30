@@ -125,14 +125,13 @@ func restoreOwlcmsStoppedUI(stopBtn, launchButton *widget.Button, message string
 	})
 }
 
-func logRestartDecision(version string, pid int, waitErr error, env []string, retryCount, maxRestartRetries int) (bool, []string) {
+func logRestartDecision(version string, pid int, waitErr error, env []string, restartCount int) (bool, []string) {
 	restartable, nextEnv := restartDecision(env, waitErr)
-	willRestart := !killedByUs && restartable && retryCount < maxRestartRetries
+	willRestart := !killedByUs && restartable
 
 	details := []string{
 		fmt.Sprintf("killedByUs=%t", killedByUs),
-		fmt.Sprintf("retryCount=%d", retryCount),
-		fmt.Sprintf("maxRestartRetries=%d", maxRestartRetries),
+		fmt.Sprintf("restartsSinceLaunch=%d", restartCount),
 		fmt.Sprintf("waitErrNil=%t", waitErr == nil),
 		fmt.Sprintf("restartable=%t", restartable),
 		fmt.Sprintf("willRestart=%t", willRestart),
@@ -839,7 +838,6 @@ func applyAutomaticTrackerConnection(params *owlcmsLaunchParams, connection *tra
 }
 
 func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButton, stopBtn *widget.Button) {
-	const maxRestartRetries = 3
 	const restartDelay = 1 * time.Second
 	targetPort := params.TargetPort
 
@@ -863,8 +861,8 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 	}
 	defer os.Chdir(originalDir)
 
-	var launchAttempt func(retryCount int)
-	launchAttempt = func(retryCount int) {
+	var launchAttempt func(restartCount int)
+	launchAttempt = func(restartCount int) {
 		cmd := buildOwlcmsCommand(params, false)
 		shared.ConfigureNoConsoleWindow(cmd)
 		// a new token at each launch, restarts included
@@ -928,7 +926,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 
 		monitorChan := monitorProcess(done, targetPort)
 
-		go func(retryCount int, pid int) {
+		go func(restartCount int, pid int) {
 			if err := <-monitorChan; err != nil {
 				if params.startedTracker() && shared.IsProcessRunning(pid) {
 					log.Printf("OWLCMS %d did not become ready; waiting for it to exit before stopping Tracker: %v", pid, err)
@@ -999,11 +997,12 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 			//   exit non-zero (e.g. 1)   → restart (database import, or unexpected error)
 			//   SIGTERM / SIGINT          → don't restart (intentional stop by user)
 			//   abnormal signal (SIGSEGV) → restart (JVM native crash)
-			// plus the startup-load rules of restartDecision (exit 75, OWLCMS_LOADJSON)
-			if restart, nextEnv := logRestartDecision(version, pid, err, params.Env, retryCount, maxRestartRetries); restart {
+			// plus the startup-load rules of restartDecision (exit 75, OWLCMS_LOADJSON).
+			// No limit on the number of restarts: each import requests one. OWLCMS gets here only
+			// after it was ready; a failure to start is handled above and is not restarted.
+			if restart, nextEnv := logRestartDecision(version, pid, err, params.Env, restartCount); restart {
 				params.Env = nextEnv
-				attemptNum := retryCount + 1
-				log.Printf("OWLCMS %s (PID: %d) exited unexpectedly (%v); restarting in %s (attempt %d/%d)\n", version, pid, err, restartDelay, attemptNum, maxRestartRetries)
+				log.Printf("OWLCMS %s (PID: %d) exited (%v), requested restart or failure; restarting in %s (restart %d since launch)\n", version, pid, err, restartDelay, restartCount+1)
 				currentProcess = nil
 				fyne.Do(func() {
 					setOwlcmsTabModeRunning()
@@ -1022,7 +1021,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 				setStartupLogText("")
 				time.Sleep(restartDelay)
 				fyne.Do(func() {
-					launchAttempt(retryCount + 1)
+					launchAttempt(restartCount + 1)
 				})
 				return
 			}
@@ -1061,7 +1060,7 @@ func continueOwlcmsLaunch(version string, params *owlcmsLaunchParams, launchButt
 			})
 			hideStartupLogArea()
 			releaseJavaLock()
-		}(retryCount, javaPID)
+		}(restartCount, javaPID)
 	}
 
 	launchAttempt(0)
