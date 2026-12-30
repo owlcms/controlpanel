@@ -9,6 +9,10 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 4.0.3
+
+- The **Documentation** item in the Help menu opens the documentation again; its address had changed. The link to the jury video documentation in the Replays tab was also corrected.
+
 ### 4.0.2
 
 - OWLCMS is now correctly restarted after imports, however many are done. Once OWLCMS has started correctly, any exit other than an intentional full stop restarts it.
