@@ -730,7 +730,7 @@ func setupMenus(w fyne.Window, modulesMenu *fyne.Menu, redraw func()) *fyne.Main
 	)
 	helpMenu := fyne.NewMenu(i18n.T("Menu.Help"),
 		fyne.NewMenuItem(i18n.T("Menu.Documentation"), func() {
-			linkURL, _ := url.Parse("https://owlcms.github.io/owlcms4-prerelease/#/LocalControlPanel")
+			linkURL, _ := url.Parse("https://owlcms.github.io/prereleases/#/010-RunningLocally/010-LocalControlPanel")
 			link := widget.NewHyperlink(i18n.T("Documentation.Link"), linkURL)
 			dialog.ShowCustom(i18n.T("Menu.Documentation"), i18n.T("Common.Close"), link, w)
 		}),
