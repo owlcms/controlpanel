@@ -694,6 +694,8 @@ func launchOwlcms(version string, launchButton, stopBtn *widget.Button) error {
 // OWLCMS replaces its database with that export (or the newest one in that folder). It is never saved.
 func launchOwlcmsLoading(version, loadJSON string, launchButton, stopBtn *widget.Button) error {
 	currentVersion = version
+	// still set after stopping an OWLCMS that this control panel had not launched: no restart would follow an import
+	killedByUs = false
 
 	automatic, err := TrackerAutoLaunchForRelease(version)
 	if err != nil {
