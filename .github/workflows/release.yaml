@@ -473,6 +473,7 @@ jobs:
       if: ${{ env.BUILD_LINUX == 'true' }}
       run: |
         fpm -s tar -t deb -n owlcms-launcher -v "${DEB_TAG}" -a amd64 --prefix / \
+          --depends libatomic1 \
           --after-install ./dist/after_install_amd64.sh \
           --after-remove ./dist/after_remove_amd64.sh \
           ./owlcms.tar.xz
@@ -595,6 +596,7 @@ jobs:
       run: |
         fpm -s tar -t deb -n owlcms-launcher -v "${DEB_TAG}" -a arm64 --prefix / \
           --depends "libc6 (>= ${GLIBC_MIN})" \
+          --depends libatomic1 \
           --after-install ./dist/after_install_raspberry_pi.sh \
           --after-remove ./dist/after_remove_raspberry_pi.sh \
           ./owlcms.tar.xz
@@ -725,6 +727,7 @@ jobs:
       run: |
         fpm -s tar -t deb -n owlcms-launcher -v "${DEB_TAG}" -a arm64 --prefix / \
           --depends "libc6 (>= ${GLIBC_MIN})" \
+          --depends libatomic1 \
           --after-install ./dist/after_install_raspberry_pi.sh \
           --after-remove ./dist/after_remove_raspberry_pi.sh \
           ./owlcms.tar.xz
