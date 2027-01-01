@@ -9,6 +9,10 @@ The control panel is installed once. It will automatically download the correct 
 
 ## Release Log
 
+### 4.0.4
+
+- Linux and Raspberry Pi: installing the control panel now also installs the `libatomic1` system library. On computers that did not have it, the Node.js 26 that the control panel downloads could not start, and so neither could the tracker.
+
 ### 4.0.3
 
 - The **Documentation** item in the Help menu opens the documentation again; its address had changed. The link to the jury video documentation in the Replays tab was also corrected.
